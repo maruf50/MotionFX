@@ -16,6 +16,7 @@ import {
   Palette,
 } from 'lucide-react';
 import { useMotion } from '@/context/MotionContext';
+import { SliderRow } from './ui';
 import { GraphType, GraphDataItem } from '@/types/motion';
 import { getInterpolatedValue, hasKeyframeAtTime } from '@/modules/keyframes/evaluator';
 import { ColorPickerWithAlpha } from './ColorPickerWithAlpha';
@@ -109,7 +110,7 @@ export function GraphInspectorSection() {
   };
 
   return (
-    <div className="bg-[#1a1a1e] p-2.5 rounded border border-[#28282e] space-y-2.5">
+    <div className="mfx-panel p-2.5 rounded-lg space-y-2.5">
       {/* Header */}
       <div className="flex items-center justify-between">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
@@ -590,6 +591,15 @@ export function GraphInspectorSection() {
           </div>
         </div>
       )}
+      <SliderRow
+        label="Label Text Size"
+        value={(selectedLayer.graphFontScale ?? 1) * 100}
+        min={50}
+        max={250}
+        step={5}
+        unit="%"
+        onChange={(v) => updateLayer(selectedLayer.id, { graphFontScale: v / 100 })}
+      />
     </div>
   );
 }

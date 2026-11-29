@@ -23,6 +23,7 @@ import {
   Shapes,
 } from 'lucide-react';
 import { useMotion } from '@/context/MotionContext';
+import { SliderRow } from './ui';
 import { CardAnimType, CardShape, CardItem, CardImageMask, BorderStyle } from '@/types/motion';
 import { uid, getInterpolatedValue } from '@/modules/keyframes/evaluator';
 import { ColorPickerWithAlpha } from './ColorPickerWithAlpha';
@@ -229,7 +230,7 @@ export function CardInspectorSection() {
   };
 
   return (
-    <div className="bg-[#1a1a1e] p-2.5 rounded-lg border border-[#28282e] space-y-3">
+    <div className="mfx-panel p-2.5 rounded-lg space-y-3">
       {/* Header */}
       <div className="flex items-center justify-between">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
@@ -816,6 +817,17 @@ export function CardInspectorSection() {
             </div>
           )}
         </div>
+      )}
+      {showContent && (
+        <SliderRow
+          label="Card Text Size"
+          value={(selectedLayer.cardFontScale ?? 1) * 100}
+          min={50}
+          max={250}
+          step={5}
+          unit="%"
+          onChange={(v) => updateLayer(selectedLayer.id, { cardFontScale: v / 100 })}
+        />
       )}
     </div>
   );

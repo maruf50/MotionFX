@@ -22,7 +22,8 @@ import {
   getLayerWorldTransformAtTime,
   getLayerTransformAtTime,
 } from '@/modules/keyframes/evaluator';
-import { getLayerDimensions } from '@/modules/renderers/engine';
+import { getLayerDimensions, renderSingleLayerToCanvas } from '@/modules/renderers/engine';
+import type { Layer } from '@/types/motion';
 import { getBranchEndpoints } from '@/modules/renderers/branching';
 import { getAspectRatioString } from '@/components/ResolutionModal';
 import { GoogleFontPicker } from '@/components/common/GoogleFontPicker';
@@ -76,6 +77,9 @@ export function CanvasStage() {
   const dragOffsetRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const dragStartPosRef = useRef<{ x: number; y: number } | null>(null);
   const hasMovedDuringDragRef = useRef<boolean>(false);
+  // Click-through selection: when clicking an already-selected layer without dragging,
+  // the next layer underneath the cursor gets selected on mouse up.
+  const pendingCycleRef = useRef<{ nextId: string } | null>(null);
 
   const draggingPointRef = useRef<{
     layerId: string;
@@ -107,7 +111,7 @@ export function CanvasStage() {
 
   // On-Canvas Inline Text Editing State
   const [editingTextValue, setEditingTextValue] = useState<string>('');
-  const inlineTextareaRef = useRef<HTMLInputElement | null>(null);
+  const inlineTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Preload top Google Fonts on mount
   useEffect(() => {
@@ -145,6 +149,62 @@ export function CanvasStage() {
     },
     [canvasRef]
   );
+
+  /**
+   * Returns every selectable layer under `pt`, front-most first.
+   * Uses a tiny offscreen render per candidate so only painted pixels count as hits.
+   */
+  const getLayersAtPoint = (
+    ctx: CanvasRenderingContext2D,
+    pt: { x: number; y: number },
+    gizmoScale: number
+  ): Layer[] => {
+    const boxHits: Layer[] = [];
+    for (let i = 0; i < layers.length; i++) {
+      const layer = layers[i];
+      if (!layer.visible || layer.locked || layer.type === 'audio') continue;
+      if (typeof layer.startTime === 'number' && currentTime < layer.startTime) continue;
+      if (typeof layer.endTime === 'number' && currentTime > layer.endTime) continue;
+      const tr = getLayerWorldTransformAtTime(layer, layers, currentTime);
+      const dims = getLayerDimensions(ctx, layer);
+      const hw = (dims.width * Math.abs(tr.scaleX)) / 2 + 12;
+      const hh = (dims.height * Math.abs(tr.scaleY)) / 2 + 12;
+      // Rotation-aware box test in the layer's local (unrotated) frame
+      const hRad = (-tr.rotation * Math.PI) / 180;
+      const hdx = pt.x - tr.x;
+      const hdy = pt.y - tr.y;
+      const lx = hdx * Math.cos(hRad) - hdy * Math.sin(hRad);
+      const ly = hdx * Math.sin(hRad) + hdy * Math.cos(hRad);
+      if (Math.abs(lx) <= hw && Math.abs(ly) <= hh) boxHits.push(layer);
+    }
+    if (boxHits.length <= 1 || typeof document === 'undefined') return boxHits;
+
+    const r = Math.max(3, Math.round(5 * gizmoScale)); // click tolerance radius in canvas px
+    const size = r * 2 + 1;
+    const probe = document.createElement('canvas');
+    probe.width = size;
+    probe.height = size;
+    const pctx = probe.getContext('2d', { willReadFrequently: true });
+    if (!pctx) return boxHits;
+
+    const pixelHits = boxHits.filter((layer) => {
+      pctx.setTransform(1, 0, 0, 1, 0, 0);
+      pctx.clearRect(0, 0, size, size);
+      pctx.translate(-pt.x + r, -pt.y + r);
+      try {
+        renderSingleLayerToCanvas(pctx, layer, layers, currentTime, duration);
+      } catch {
+        return true;
+      }
+      const data = pctx.getImageData(0, 0, size, size).data;
+      for (let k = 3; k < data.length; k += 4) {
+        if (data[k] > 24) return true;
+      }
+      return false;
+    });
+    // If nothing is painted under the cursor (e.g. a layer mid-animation), keep box hits
+    return pixelHits.length > 0 ? pixelHits : boxHits;
+  };
 
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const pt = getCanvasCoords(e.clientX, e.clientY);
@@ -270,7 +330,7 @@ export function CanvasStage() {
     }
 
     // 3. Interactive Transform Gizmo: Check if clicked Rotation Handle or 8 Scale Handles on Selected Layer
-    if (selectedLayer && !selectedLayer.isPenEditing) {
+    if (selectedLayer && !selectedLayer.isPenEditing && !selectedLayer.locked) {
       const tr = getLayerWorldTransformAtTime(selectedLayer, layers, currentTime);
       const dims = getLayerDimensions(ctx, selectedLayer);
       const pad = 8 * gizmoScale;
@@ -333,31 +393,45 @@ export function CanvasStage() {
     }
 
     // 4. Hit test layers from foreground to background using world transform
-    for (let i = 0; i < layers.length; i++) {
-      const layer = layers[i];
-      if (!layer.visible) continue;
-      if (typeof layer.startTime === 'number' && currentTime < layer.startTime) continue;
-      if (typeof layer.endTime === 'number' && currentTime > layer.endTime) continue;
+    // Pixel-accurate hit list (front → back). Transparent areas of a layer let clicks fall
+    // through to layers behind it; falls back to bounding boxes if nothing is painted there.
+    const hits = getLayersAtPoint(ctx, pt, gizmoScale);
+    if (hits.length > 0) {
+      let target: Layer = hits[0];
+      const selIdx = selectedLayer ? hits.findIndex((l) => l.id === selectedLayer.id) : -1;
+      pendingCycleRef.current = null;
 
-      const tr = getLayerWorldTransformAtTime(layer, layers, currentTime);
-      const dims = getLayerDimensions(ctx, layer);
-      const hw = (dims.width * Math.abs(tr.scaleX)) / 2 + 12;
-      const hh = (dims.height * Math.abs(tr.scaleY)) / 2 + 12;
-
-      if (pt.x >= tr.x - hw && pt.x <= tr.x + hw && pt.y >= tr.y - hh && pt.y <= tr.y + hh) {
-        if (editingTextLayerId && editingTextLayerId !== layer.id) {
-          commitInlineText();
+      if (e.altKey && hits.length > 1) {
+        // Alt+click: select the layer directly beneath the current one at this point
+        target = hits[(selIdx + 1) % hits.length];
+      } else if (selIdx !== -1) {
+        // Keep the selected layer so it can be dragged even when it's behind others.
+        // A plain click (no drag) cycles to the next layer underneath on mouse up.
+        target = hits[selIdx];
+        if (hits.length > 1 && !(e.shiftKey || e.ctrlKey || e.metaKey)) {
+          pendingCycleRef.current = { nextId: hits[(selIdx + 1) % hits.length].id };
         }
-        selectLayer(layer.id);
-        transformDragModeRef.current = 'move';
-        isDraggingRef.current = true;
-        dragOffsetRef.current = { x: pt.x - tr.x, y: pt.y - tr.y };
-        dragStartPosRef.current = { x: pt.x, y: pt.y };
-        hasMovedDuringDragRef.current = false;
-        recordSnapshot();
+      }
+
+      if (editingTextLayerId && editingTextLayerId !== target.id) {
+        commitInlineText();
+      }
+      if (e.shiftKey || e.ctrlKey || e.metaKey) {
+        // Additive multi-select without starting a drag
+        selectLayer(target.id, true);
         return;
       }
+      const tr = getLayerWorldTransformAtTime(target, layers, currentTime);
+      if (!selectedLayer || selectedLayer.id !== target.id) selectLayer(target.id);
+      transformDragModeRef.current = 'move';
+      isDraggingRef.current = true;
+      dragOffsetRef.current = { x: pt.x - tr.x, y: pt.y - tr.y };
+      dragStartPosRef.current = { x: pt.x, y: pt.y };
+      hasMovedDuringDragRef.current = false;
+      recordSnapshot();
+      return;
     }
+    pendingCycleRef.current = null;
 
     // Clicked empty canvas space
     if (editingTextLayerId) {
@@ -380,12 +454,19 @@ export function CanvasStage() {
       if (typeof layer.startTime === 'number' && currentTime < layer.startTime) continue;
       if (typeof layer.endTime === 'number' && currentTime > layer.endTime) continue;
 
+      if (layer.type === 'audio') continue;
       const tr = getLayerWorldTransformAtTime(layer, layers, currentTime);
       const dims = getLayerDimensions(ctx, layer);
       const hw = (dims.width * Math.abs(tr.scaleX)) / 2 + 12;
       const hh = (dims.height * Math.abs(tr.scaleY)) / 2 + 12;
+      // Rotation-aware hit test: bring the click into the layer's local (unrotated) frame
+      const hRad = (-tr.rotation * Math.PI) / 180;
+      const hdx = pt.x - tr.x;
+      const hdy = pt.y - tr.y;
+      const lx = hdx * Math.cos(hRad) - hdy * Math.sin(hRad);
+      const ly = hdx * Math.sin(hRad) + hdy * Math.cos(hRad);
 
-      if (pt.x >= tr.x - hw && pt.x <= tr.x + hw && pt.y >= tr.y - hh && pt.y <= tr.y + hh) {
+      if (Math.abs(lx) <= hw && Math.abs(ly) <= hh) {
         selectLayer(layer.id);
         if (layer.type === 'text') {
           setEditingTextLayerId(layer.id);
@@ -604,8 +685,11 @@ export function CanvasStage() {
           const dist = Math.hypot(pt.x - dragStartPosRef.current.x, pt.y - dragStartPosRef.current.y);
           if (dist > 3) {
             hasMovedDuringDragRef.current = true;
+            pendingCycleRef.current = null;
           }
         }
+        // Ignore sub-threshold jitter so a simple click never nudges the layer
+        if (!hasMovedDuringDragRef.current) return;
 
         const canvas = canvasRef.current;
         if (!canvas) return;
@@ -691,6 +775,10 @@ export function CanvasStage() {
     };
 
     const handleGlobalMouseUp = () => {
+      if (pendingCycleRef.current && !hasMovedDuringDragRef.current) {
+        selectLayer(pendingCycleRef.current.nextId);
+      }
+      pendingCycleRef.current = null;
       activeSnapGuidesRef.current = {};
       setSnapGuides({});
       dragStartPosRef.current = null;
@@ -738,6 +826,7 @@ export function CanvasStage() {
     toggleSnapping,
     mergeSelectedLayers,
     canvasResolution,
+    selectLayer,
   ]);
 
   // Handle Drag & Drop from Template Library onto Canvas
@@ -898,7 +987,9 @@ export function CanvasStage() {
             const weight = selectedLayer.fontWeight || 'bold';
             const style = selectedLayer.fontStyle === 'italic' ? 'italic ' : '';
             ctx.font = `${style}${weight} ${selectedLayer.fontSize || 48}px ${family}"Geist", "Inter", -apple-system, sans-serif`;
-            textW = ctx.measureText(editingTextValue || ' ').width;
+            textW = Math.max(
+              ...(editingTextValue || ' ').split('\n').map((ln) => ctx.measureText(ln || ' ').width)
+            );
           }
           const screenWidth = Math.max(60, Math.round(textW * Math.abs(selectedLayerWorldTr.scaleX) * screenScale + 36));
 
@@ -912,9 +1003,9 @@ export function CanvasStage() {
                 width: `${screenWidth}px`,
               }}
             >
-              <input
+              <textarea
                 ref={inlineTextareaRef}
-                type="text"
+                rows={Math.max(1, editingTextValue.split('\n').length)}
                 value={editingTextValue}
                 onChange={(e) => {
                   setEditingTextValue(e.target.value);
@@ -922,13 +1013,14 @@ export function CanvasStage() {
                 }}
                 onBlur={commitInlineText}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === 'Escape') {
+                  // Enter commits, Shift+Enter inserts a new line
+                  if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Escape') {
                     e.preventDefault();
                     commitInlineText();
                   }
                 }}
                 autoFocus
-                className="w-full text-center bg-transparent border-none outline-none ring-0 p-0 m-0 cursor-text select-text"
+                className="w-full bg-transparent border-none outline-none ring-0 p-0 m-0 cursor-text select-text resize-none overflow-hidden"
                 style={{
                   fontFamily: selectedLayer.fontFamily
                     ? `"${selectedLayer.fontFamily}", "Geist", "Inter", -apple-system, sans-serif`
@@ -938,7 +1030,10 @@ export function CanvasStage() {
                   fontStyle: selectedLayer.fontStyle || 'normal',
                   color: selectedLayer.fill || '#ffffff',
                   caretColor: selectedLayer.fill || '#a855f7',
-                  lineHeight: '1.25',
+                  lineHeight: String(selectedLayer.lineHeight ?? 1.25),
+                  letterSpacing: `${(selectedLayer.letterSpacing ?? 0) * screenScale}px`,
+                  textAlign: selectedLayer.textAlign || 'center',
+                  textTransform: selectedLayer.textUppercase ? 'uppercase' : 'none',
                 }}
               />
             </div>
@@ -967,8 +1062,12 @@ export function CanvasStage() {
                 </span>
                 <input
                   type="text"
-                  value={selectedLayer.text || ''}
-                  onChange={(e) => updateLayer(selectedLayer.id, { text: e.target.value })}
+                  // Show line breaks as " ⏎ " so multi-line text survives edits in this single-line field
+                  value={(selectedLayer.text || '').replace(/\n/g, ' ⏎ ')}
+                  onChange={(e) =>
+                    updateLayer(selectedLayer.id, { text: e.target.value.replace(/ ?⏎ ?/g, '\n') })
+                  }
+                  title="Use the inspector or double-click the canvas text for multi-line editing"
                   placeholder="Text content..."
                   className="bg-[#101012] border border-[#2d2d38] focus:border-purple-500 rounded px-2 py-1 text-xs text-white outline-none w-28 sm:w-40 font-medium"
                 />

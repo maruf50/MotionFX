@@ -45,7 +45,7 @@ export function ParentHierarchySection() {
   const isGroup = selectedLayer.type === 'group';
 
   return (
-    <div className="bg-[#1a1a1e] p-2.5 rounded border border-[#28282e] space-y-2.5">
+    <div className="mfx-panel p-2.5 rounded-lg space-y-2.5">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-300">
           <GitBranch className="w-3.5 h-3.5 text-purple-400" />

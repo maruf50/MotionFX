@@ -1,4 +1,4 @@
-import { AnimatableProp, Keyframe, Layer, TransformState } from '@/types/motion';
+import { AnimatableProp, Layer, TransformState } from '@/types/motion';
 import { Easings } from '../easing/easings';
 
 export function uid(prefix: string = 'lyr'): string {
@@ -68,7 +68,8 @@ export function getInterpolatedValue(layer: Layer, prop: AnimatableProp, t: numb
       const span = k2.time - k1.time;
       if (span <= 0.0001) return k2.value;
       const rawProgress = (t - k1.time) / span;
-      const easeFn = Easings[layer.easing] || Easings.easeOutCubic;
+      // Per-keyframe easing (set by motion presets / keyframe inspector) overrides the layer curve
+      const easeFn = (k1.easing && Easings[k1.easing]) || Easings[layer.easing] || Easings.easeOutCubic;
       const easedProgress = easeFn(Math.max(0, Math.min(1, rawProgress)));
       return k1.value + (k2.value - k1.value) * easedProgress;
     }
@@ -82,6 +83,39 @@ export function getInterpolatedValue(layer: Layer, prop: AnimatableProp, t: numb
  * Applies top-level Fade In/Out and Scale In/Out transitions without modifying
  * or overwriting the layer's normal keyframes.
  */
+/**
+ * Returns the raw keyframed/base transform values at `t`, WITHOUT the top-level
+ * transitions (fade/scale/slide) or procedural wiggle. Use this for inspector
+ * display and for baking keyframes so transition multipliers never get baked in.
+ */
+export function getBaseTransformAtTime(layer: Layer, t: number): TransformState {
+  return {
+    x: getInterpolatedValue(layer, 'x', t),
+    y: getInterpolatedValue(layer, 'y', t),
+    scaleX: getInterpolatedValue(layer, 'scaleX', t),
+    scaleY: getInterpolatedValue(layer, 'scaleY', t),
+    rotation: getInterpolatedValue(layer, 'rotation', t),
+    opacity: Math.max(0, Math.min(1, getInterpolatedValue(layer, 'opacity', t))),
+  };
+}
+
+/**
+ * Smooth deterministic 1D noise in [-1, 1] built from incommensurate sines.
+ */
+function smoothNoise(t: number, seed: number): number {
+  return (
+    Math.sin(t * 1.0 + seed * 1.7) * 0.5 +
+    Math.sin(t * 2.31 + seed * 3.1) * 0.3 +
+    Math.sin(t * 4.79 + seed * 5.3) * 0.2
+  );
+}
+
+function hashSeed(id: string): number {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
+  return (Math.abs(h) % 1000) / 10;
+}
+
 export function getLayerTransformAtTime(layer: Layer, t: number): TransformState {
   let x = getInterpolatedValue(layer, 'x', t);
   let y = getInterpolatedValue(layer, 'y', t);
@@ -93,6 +127,8 @@ export function getLayerTransformAtTime(layer: Layer, t: number): TransformState
   const start = layer.startTime ?? 0;
   const end = layer.endTime ?? 5.0;
   const layerSpan = Math.max(0.001, end - start);
+  const transitionEase =
+    (layer.fadeEasing && Easings[layer.fadeEasing]) || Easings[layer.easing] || Easings.easeOutCubic;
 
   // 1. Top-Level Fade In / Out Transition (modulates opacity without touching keyframes)
   if (layer.fadeInOut) {
@@ -100,7 +136,7 @@ export function getLayerTransformAtTime(layer: Layer, t: number): TransformState
     if (fadeDur > 0) {
       const tRel = t - start;
       const tFromEnd = end - t;
-      const easeFn = Easings[layer.easing] || Easings.easeOutCubic;
+      const easeFn = transitionEase;
 
       let factorIn = 1.0;
       let factorOut = 1.0;
@@ -124,7 +160,7 @@ export function getLayerTransformAtTime(layer: Layer, t: number): TransformState
     if (scaleDur > 0) {
       const tRel = t - start;
       const tFromEnd = end - t;
-      const easeFn = Easings[layer.easing] || Easings.easeOutCubic;
+      const easeFn = transitionEase;
 
       let factorIn = 1.0;
       let factorOut = 1.0;
@@ -141,6 +177,111 @@ export function getLayerTransformAtTime(layer: Layer, t: number): TransformState
       const scaleMultiplier = Math.max(0, factorIn * factorOut);
       scaleX = scaleX * scaleMultiplier;
       scaleY = scaleY * scaleMultiplier;
+    }
+  }
+
+  // 3. Top-Level Slide In / Out Transition (offsets position without touching keyframes)
+  if (layer.slideInOut) {
+    const slideDur = Math.min(layer.slideDuration ?? 0.5, layerSpan / 2);
+    const dist = layer.slideDistance ?? 120;
+    const dir = layer.slideDirection ?? 'up';
+    const vx = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
+    const vy = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
+    if (slideDur > 0) {
+      const tRel = t - start;
+      const tFromEnd = end - t;
+      let offset = 0;
+      // Slide in: start displaced opposite to travel direction and arrive at rest
+      if (!layer.slideOutOnly && tRel >= 0 && tRel < slideDur) {
+        offset = -(1 - transitionEase(Math.max(0, Math.min(1, tRel / slideDur)))) * dist;
+      }
+      // Slide out: continue travelling in the direction while leaving
+      if (!layer.slideInOnly && tFromEnd >= 0 && tFromEnd < slideDur) {
+        offset += (1 - transitionEase(Math.max(0, Math.min(1, tFromEnd / slideDur)))) * dist;
+      }
+      x += vx * offset;
+      y += vy * offset;
+    }
+  }
+
+  // 4. Looping behaviours (pulse, float, spin, ...) — ambient motion with zero keyframes
+  const loop = layer.loopBehavior;
+  if (loop && loop !== 'none') {
+    const spd = Math.max(0.05, layer.loopSpeed ?? 1);
+    const a = Math.max(0, layer.loopAmount ?? 100) / 100;
+    const lt = Math.max(0, t - start);
+    const ph = lt * spd * Math.PI * 2; // radians
+    switch (loop) {
+      case 'pulse': {
+        const k = 1 + Math.sin(ph) * 0.08 * a;
+        scaleX *= k;
+        scaleY *= k;
+        break;
+      }
+      case 'breathe': {
+        const k = 1 + Math.sin(ph) * 0.035 * a;
+        scaleX *= k;
+        scaleY *= k;
+        opacity *= 1 - (0.5 - Math.sin(ph) * 0.5) * 0.35 * Math.min(1, a);
+        break;
+      }
+      case 'float':
+        y += Math.sin(ph) * 10 * a;
+        rotation += Math.sin(ph * 0.5) * 2 * a;
+        break;
+      case 'spin':
+        rotation += lt * spd * 360 * (a === 0 ? 0 : Math.sign(a));
+        break;
+      case 'swing':
+        rotation += Math.sin(ph) * 14 * a;
+        break;
+      case 'bounce':
+        y -= Math.abs(Math.sin(ph / 2)) * 26 * a;
+        break;
+      case 'shake':
+        x += Math.sin(ph * 7.3) * 5 * a;
+        y += Math.sin(ph * 5.1 + 1.3) * 2.5 * a;
+        rotation += Math.sin(ph * 6.1) * 1.5 * a;
+        break;
+      case 'orbit':
+        x += Math.cos(ph) * 24 * a;
+        y += Math.sin(ph) * 24 * a;
+        break;
+      case 'blink':
+        opacity *= Math.sin(ph) > -0.6 ? 1 : 1 - Math.min(1, a);
+        break;
+      case 'heartbeat': {
+        const c = (lt * spd) % 1;
+        const beat = (x0: number) => Math.max(0, 1 - Math.abs(c - x0) / 0.08);
+        const k = 1 + (beat(0.1) * 0.12 + beat(0.3) * 0.08) * a;
+        scaleX *= k;
+        scaleY *= k;
+        break;
+      }
+      case 'jelly': {
+        const k = Math.sin(ph) * 0.08 * a;
+        scaleX *= 1 + k;
+        scaleY *= 1 - k;
+        break;
+      }
+    }
+  }
+
+  // 5. Procedural Wiggle (organic hand-held / jitter motion)
+  if (layer.wiggleEnabled) {
+    const freq = Math.max(0.05, layer.wiggleFrequency ?? 2);
+    const seed = layer.wiggleSeed ?? hashSeed(layer.id || 'x');
+    const tt = t * freq * Math.PI;
+    const amt = layer.wiggleAmount ?? 12;
+    x += smoothNoise(tt, seed) * amt;
+    y += smoothNoise(tt, seed + 17.3) * amt;
+    const rotAmt = layer.wiggleRotation ?? 0;
+    if (rotAmt) rotation += smoothNoise(tt, seed + 41.9) * rotAmt;
+    const sclAmt = (layer.wiggleScale ?? 0) / 100;
+    if (sclAmt) {
+      const k = 1 + smoothNoise(tt, seed + 73.1) * sclAmt;
+      scaleX *= k;
+      scaleY *= k;
     }
   }
 
@@ -236,7 +377,7 @@ export function setOrUpdateKeyframe(
   const existingIdx = list.findIndex(k => Math.abs(k.time - roundedTime) < 0.04);
 
   if (existingIdx !== -1) {
-    list[existingIdx] = { time: roundedTime, value };
+    list[existingIdx] = { ...list[existingIdx], time: roundedTime, value };
   } else {
     // If keyframes were empty and time > 0.05s, anchor at time 0 with layer's base value
     if (list.length === 0 && roundedTime > 0.05) {
@@ -283,7 +424,7 @@ export function removeKeyframeAtIndex(
  * Helper to count total keyframes on a layer across all properties.
  */
 export function countTotalKeyframes(layer: Layer): number {
-  return Object.values(layer.keyframes).reduce((acc, arr) => acc + arr.length, 0);
+  return Object.values(layer.keyframes || {}).reduce((acc, arr) => acc + (arr?.length ?? 0), 0);
 }
 
 /**

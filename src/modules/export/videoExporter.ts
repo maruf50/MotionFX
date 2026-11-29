@@ -159,7 +159,13 @@ export class VideoExporter {
               if (al.audioType === 'custom' && al.audioCustomUrl) {
                 playCustomAudio(al.audioCustomUrl, vol, pitch, 0, Boolean(al.audioLoop), mediaStreamDest!);
               } else {
-                playSoundEffect(al.soundEffect || 'whoosh', vol, pitch, mediaStreamDest!);
+                playSoundEffect(
+                  al.soundEffect || 'whoosh',
+                  vol,
+                  pitch,
+                  mediaStreamDest!,
+                  Math.max(0.1, (al.endTime ?? duration) - (al.startTime ?? 0))
+                );
               }
             }
           });

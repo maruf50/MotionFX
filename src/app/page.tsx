@@ -11,11 +11,27 @@ import { ExportModal } from '@/components/ExportModal';
 import { ExportSettingsModal } from '@/components/ExportSettingsModal';
 import { ResolutionModal } from '@/components/ResolutionModal';
 import { BuildShapeModal } from '@/components/BuildShapeModal';
+import { ShortcutsModal } from '@/components/ShortcutsModal';
 
 export default function MotionGraphicsStudioPage() {
   const [leftWidth, setLeftWidth] = useState<number>(320);
   const [rightWidth, setRightWidth] = useState<number>(320);
   const [timelineHeight, setTimelineHeight] = useState<number>(260);
+  const [leftCollapsed, setLeftCollapsed] = useState<boolean>(false);
+  const [rightCollapsed, setRightCollapsed] = useState<boolean>(false);
+
+  const toggleLeftCollapsed = useCallback(() => {
+    setLeftCollapsed((v) => {
+      try { localStorage.setItem('motionfx_panel_left_collapsed', String(!v)); } catch {}
+      return !v;
+    });
+  }, []);
+  const toggleRightCollapsed = useCallback(() => {
+    setRightCollapsed((v) => {
+      try { localStorage.setItem('motionfx_panel_right_collapsed', String(!v)); } catch {}
+      return !v;
+    });
+  }, []);
 
   // Restore saved panel sizes from localStorage
   useEffect(() => {
@@ -26,6 +42,8 @@ export default function MotionGraphicsStudioPage() {
       if (savedRight) setRightWidth(Math.max(240, Math.min(600, Number(savedRight))));
       const savedTimeline = localStorage.getItem('motionfx_panel_timeline_height');
       if (savedTimeline) setTimelineHeight(Math.max(140, Math.min(650, Number(savedTimeline))));
+      if (localStorage.getItem('motionfx_panel_left_collapsed') === 'true') setLeftCollapsed(true);
+      if (localStorage.getItem('motionfx_panel_right_collapsed') === 'true') setRightCollapsed(true);
     } catch {
       // Ignore in SSR
     }
@@ -129,16 +147,16 @@ export default function MotionGraphicsStudioPage() {
 
   return (
     <MotionProvider>
-      <div className="h-screen w-screen flex flex-col font-sans antialiased overflow-hidden bg-[#0d0d0f]">
+      <div className="h-screen w-screen flex flex-col font-sans antialiased overflow-hidden bg-[var(--background)]">
         {/* Top Header Navigation */}
         <Header />
 
         {/* Main Workspace (Left Palette/Layers + Center Canvas + Right Inspector) */}
         <div className="flex-1 flex min-h-0 overflow-hidden relative">
-          <LeftSidebar width={leftWidth} />
+          <LeftSidebar width={leftWidth} collapsed={leftCollapsed} onToggleCollapse={toggleLeftCollapsed} />
 
           {/* Vertical Resizer: Left Sidebar <-> Canvas */}
-          <div
+          {!leftCollapsed && <div
             onMouseDown={handleLeftResizeStart}
             role="separator"
             aria-orientation="vertical"
@@ -146,12 +164,12 @@ export default function MotionGraphicsStudioPage() {
             className="w-2 -ml-1 -mr-1 z-30 cursor-col-resize group relative flex items-center justify-center shrink-0 hover:bg-purple-500/20 active:bg-purple-500/30 transition-colors"
           >
             <div className="w-[1px] h-full bg-[#242428] group-hover:bg-purple-400 group-active:bg-purple-400 transition-colors" />
-          </div>
+          </div>}
 
           <CanvasStage />
 
           {/* Vertical Resizer: Canvas <-> Right Inspector */}
-          <div
+          {!rightCollapsed && <div
             onMouseDown={handleRightResizeStart}
             role="separator"
             aria-orientation="vertical"
@@ -159,9 +177,9 @@ export default function MotionGraphicsStudioPage() {
             className="w-2 -ml-1 -mr-1 z-30 cursor-col-resize group relative flex items-center justify-center shrink-0 hover:bg-purple-500/20 active:bg-purple-500/30 transition-colors"
           >
             <div className="w-[1px] h-full bg-[#242428] group-hover:bg-purple-400 group-active:bg-purple-400 transition-colors" />
-          </div>
+          </div>}
 
-          <RightInspector width={rightWidth} />
+          <RightInspector width={rightWidth} collapsed={rightCollapsed} onToggleCollapse={toggleRightCollapsed} />
         </div>
 
         {/* Horizontal Resizer: Workspace <-> Timeline */}
@@ -189,6 +207,9 @@ export default function MotionGraphicsStudioPage() {
 
         {/* In-Scene Vector Shape Builder Studio Modal */}
         <BuildShapeModal />
+
+        {/* Keyboard Shortcuts Reference (press ?) */}
+        <ShortcutsModal />
       </div>
     </MotionProvider>
   );

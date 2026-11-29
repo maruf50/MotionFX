@@ -98,9 +98,6 @@ export function renderBarShape(
       drawRoundedRect(ctx, -hw, fillY, layer.width, fillHeight, radius);
       ctx.fill();
 
-      // Top glowing highlight rim on fill
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
-      ctx.fillRect(-hw, fillY, layer.width, Math.min(3, fillHeight));
       ctx.restore();
     }
 
@@ -143,9 +140,6 @@ export function renderBarShape(
       drawRoundedRect(ctx, -hw, -hh, fillWidth, layer.height, radius);
       ctx.fill();
 
-      // Right edge highlight line
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
-      ctx.fillRect(-hw + fillWidth - 2, -hh, 2, layer.height);
       ctx.restore();
     }
 

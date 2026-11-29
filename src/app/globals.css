@@ -77,3 +77,155 @@ body {
   box-shadow: 0 0 10px #9333ea, 0 0 0 1.5px #ffffff !important;
   z-index: 35;
 }
+
+/* ==========================================================================
+   MotionFX Studio — Refined panel theme
+   ========================================================================== */
+:root {
+  --mfx-panel: #151519;
+  --mfx-panel-2: #18181d;
+  --mfx-sunken: #101013;
+  --mfx-border: #24242b;
+  --mfx-border-strong: #30303a;
+  --accent: #a78bfa;
+}
+
+/* Side panels get a faint vertical sheen so they read as surfaces, not flat fills */
+.mfx-sidebar {
+  background: linear-gradient(180deg, #17171b 0%, #131316 100%);
+}
+
+/* Inspector / section cards */
+.mfx-panel {
+  --accent: #a78bfa;
+  background: var(--mfx-panel-2);
+  border: 1px solid var(--mfx-border);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.02) inset, 0 6px 18px -12px rgba(0, 0, 0, 0.8);
+  transition: border-color 0.15s ease;
+}
+.mfx-panel:hover {
+  border-color: var(--mfx-border-strong);
+}
+
+.mfx-subcard {
+  background: var(--mfx-sunken);
+  border: 1px solid #202027;
+  border-radius: 8px;
+  padding: 8px;
+}
+
+/* Inputs */
+.mfx-input,
+.mfx-num {
+  background: var(--mfx-sunken);
+  border: 1px solid #2a2a32;
+  border-radius: 6px;
+  color: #f4f4f5;
+  font-size: 11px;
+  padding: 3px 6px;
+  outline: none;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+.mfx-num {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  padding: 1px 4px;
+  -moz-appearance: textfield;
+}
+.mfx-num::-webkit-outer-spin-button,
+.mfx-num::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.mfx-input:focus,
+.mfx-num:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.mfx-input option {
+  background: #18181c;
+}
+
+/* Buttons */
+.mfx-btn {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #1d1d23;
+  border: 1px solid #2c2c35;
+  color: #d4d4d8;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+.mfx-btn:hover {
+  background: #25252d;
+  color: #fff;
+}
+.mfx-btn-accent {
+  padding: 3px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  transition: all 0.12s ease;
+}
+.mfx-btn-accent:hover {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  color: #fff;
+}
+
+/* Range sliders — slim track with an accent-filled thumb */
+.mfx-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: #26262e;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+.mfx-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #fff;
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+  transition: transform 0.1s ease;
+}
+.mfx-range::-webkit-slider-thumb:hover {
+  transform: scale(1.2);
+}
+.mfx-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #fff;
+  border: 2px solid var(--accent);
+}
+
+/* Legacy sliders inside panels pick up the active panel accent */
+.mfx-panel input[type='range'] {
+  accent-color: var(--accent);
+}
+
+.mfx-kbd {
+  display: inline-flex;
+  align-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 5px;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10px;
+  color: #e4e4e7;
+  background: #1f1f26;
+  border: 1px solid #33333d;
+  box-shadow: 0 1px 0 #33333d;
+}
+
+/* Thin, subtle scrollbars for panels */
+::-webkit-scrollbar-thumb:hover {
+  background: #4b4b57;
+}

@@ -577,12 +577,16 @@ export function renderCardShape(
       const title = item.title || layer.cardTitle || '';
       const subtitle = item.subtitle || layer.cardSubtitle || '';
       const badge = item.badge || layer.cardBadge || '';
+      // Content text scales with card size so it stays legible at any resolution
+      const ts = Math.max(0.9, cardW / 220) * (layer.cardFontScale ?? 1);
+      const bW = Math.min(110 * ts, cardW * 0.45);
+      const bH = 22 * ts;
 
       // Badge Pill
       if (badge) {
         ctx.save();
-        ctx.translate(-hw + 16, -hh + 16);
-        drawRoundedRect(ctx, 0, 0, Math.min(84, cardW * 0.35), 20, 10);
+        ctx.translate(-hw + 16 * ts, -hh + 16 * ts);
+        drawRoundedRect(ctx, 0, 0, bW, bH, bH / 2);
         ctx.fillStyle = 'rgba(147, 51, 234, 0.28)';
         ctx.fill();
         ctx.strokeStyle = 'rgba(168, 85, 247, 0.65)';
@@ -590,28 +594,28 @@ export function renderCardShape(
         ctx.stroke();
 
         ctx.fillStyle = '#e9d5ff';
-        ctx.font = 'bold 9px sans-serif';
+        ctx.font = `bold ${Math.round(11 * ts)}px "Inter", sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(badge, Math.min(84, cardW * 0.35) / 2, 10);
+        ctx.fillText(badge, bW / 2, bH / 2);
         ctx.restore();
       }
 
       // Title & Subtitle
       if (title) {
         ctx.fillStyle = item.textColor || '#ffffff';
-        ctx.font = 'bold 14px sans-serif';
+        ctx.font = `bold ${Math.round(18 * ts)}px "Inter", sans-serif`;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'top';
-        ctx.fillText(title, -hw + 18, -hh + (badge ? 44 : 22));
+        ctx.fillText(title, -hw + 18 * ts, -hh + (badge ? 50 : 22) * ts);
       }
 
       if (subtitle) {
         ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
-        ctx.font = '10px sans-serif';
+        ctx.font = `${Math.round(13 * ts)}px "Inter", sans-serif`;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'top';
-        ctx.fillText(subtitle, -hw + 18, -hh + (badge ? 66 : 42));
+        ctx.fillText(subtitle, -hw + 18 * ts, -hh + (badge ? 78 : 48) * ts);
       }
 
       // Accent Line

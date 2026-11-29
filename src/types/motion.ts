@@ -22,6 +22,7 @@ export type AnimatableProp =
 export interface Keyframe {
   time: number; // in seconds
   value: number;
+  easing?: EasingType; // optional easing for the segment that starts at this keyframe (overrides layer easing)
 }
 
 export type EasingType =
@@ -30,7 +31,14 @@ export type EasingType =
   | 'easeInOutCubic'
   | 'backOut'
   | 'elastic'
-  | 'bounce';
+  | 'bounce'
+  | 'easeInCubic'
+  | 'easeInOutSine'
+  | 'expoOut'
+  | 'expoInOut'
+  | 'circOut'
+  | 'anticipate'
+  | 'steps';
 
 export type ShapeType =
   | 'rect'
@@ -48,7 +56,35 @@ export type ShapeType =
   | 'pathDraw'
   | 'button'
   | 'cursor'
-  | 'graph';
+  | 'graph'
+  | 'particles';
+
+export type ParticleMode =
+  | 'confetti'
+  | 'burst'
+  | 'fireworks'
+  | 'snow'
+  | 'rain'
+  | 'bubbles'
+  | 'sparkle'
+  | 'fireflies'
+  | 'starfield'
+  | 'smoke';
+export type ParticleShape = 'circle' | 'square' | 'star' | 'streak' | 'heart' | 'mixed';
+
+export type LoopBehavior =
+  | 'none'
+  | 'pulse'
+  | 'float'
+  | 'spin'
+  | 'swing'
+  | 'heartbeat'
+  | 'bounce'
+  | 'shake'
+  | 'orbit'
+  | 'blink'
+  | 'breathe'
+  | 'jelly';
 
 export type BarShape = 'horizontal' | 'vertical' | 'radial' | 'pill';
 export type BranchCurvature = 'curved' | 'straight' | 'stepped';
@@ -202,7 +238,33 @@ export type TextEffect =
   | 'morph'
   | 'wave'
   | 'cascade'
-  | 'neonPulse';
+  | 'neonPulse'
+  | 'fadeUp'
+  | 'tracking'
+  | 'flicker'
+  | 'scaleIn'
+  | 'counter';
+
+export type TextAlign = 'left' | 'center' | 'right';
+
+export type BlendMode =
+  | 'source-over'
+  | 'multiply'
+  | 'screen'
+  | 'overlay'
+  | 'darken'
+  | 'lighten'
+  | 'color-dodge'
+  | 'color-burn'
+  | 'hard-light'
+  | 'soft-light'
+  | 'difference'
+  | 'exclusion'
+  | 'hue'
+  | 'saturation'
+  | 'color'
+  | 'luminosity'
+  | 'lighter';
 
 export type LayerFilterType =
   | 'none'
@@ -213,7 +275,18 @@ export type LayerFilterType =
   | 'glitch'
   | 'noise'
   | 'shatter'
-  | 'wobble';
+  | 'wobble'
+  | 'dropShadow'
+  | 'colorAdjust'
+  | 'pixelate'
+  | 'rgbSplit'
+  | 'sepia'
+  | 'invert'
+  | 'hueCycle'
+  | 'strobe'
+  | 'shine'
+  | 'longShadow'
+  | 'outline';
 
 export interface LayerFilterItem {
   id: string;
@@ -237,6 +310,48 @@ export interface LayerFilterItem {
   shatterSpread?: number; // 10 to 200
   wobbleAmount?: number; // 2 to 30
   wobbleSpeed?: number; // 1 to 20
+  // Extended params for existing filters
+  glowStrength?: number; // 1 to 3 bloom passes
+  waveDirection?: 'horizontal' | 'vertical';
+  bwBrightness?: number; // 50 to 200%
+  glitchRgb?: boolean; // chromatic RGB channel split while glitching
+  noiseSize?: number; // 1 to 6 grain size
+  noiseAnimated?: boolean; // re-seed grain each frame (default true)
+  shatterRotation?: number; // 0 to 100 shard spin amount
+  // Drop Shadow
+  shadowColor?: string;
+  shadowOffsetX?: number; // -80 to 80
+  shadowOffsetY?: number; // -80 to 80
+  shadowBlur?: number; // 0 to 60
+  // Color Adjust
+  adjBrightness?: number; // 0 to 200%
+  adjContrast?: number; // 0 to 200%
+  adjSaturation?: number; // 0 to 300%
+  adjHue?: number; // -180 to 180 deg
+  // Pixelate
+  pixelSize?: number; // 2 to 40
+  // RGB Split
+  splitAmount?: number; // 1 to 40 px
+  splitAngle?: number; // 0 to 360 deg
+  splitAnimated?: boolean;
+  // Hue Cycle
+  hueSpeed?: number; // degrees per second / 10 (1-30)
+  // Strobe
+  strobeRate?: number; // flashes per second (1-20)
+  strobeMinOpacity?: number; // 0 to 100
+  // Shine (light sweep)
+  shineColor?: string;
+  shineWidth?: number; // 10 to 200 px
+  shineAngle?: number; // -80 to 80 deg
+  shineInterval?: number; // seconds between sweeps (0.5 to 6)
+  // Long Shadow
+  longShadowColor?: string;
+  longShadowLength?: number; // 4 to 200 px
+  longShadowAngle?: number; // 0 to 360 deg
+  longShadowFade?: boolean;
+  // Outline
+  outlineColor?: string;
+  outlineWidth?: number; // 1 to 20 px
 }
 
 export type GraphType = 'column' | 'bar' | 'line' | 'area' | 'pie' | 'combo';
@@ -259,7 +374,11 @@ export type SoundEffectType =
   | 'chime'
   | 'impact'
   | 'laser'
-  | 'swish';
+  | 'swish'
+  | 'ambientBed'
+  | 'typing'
+  | 'shimmer'
+  | 'riser';
 
 export type AudioLayerType = 'sfx' | 'music' | 'custom';
 
@@ -303,6 +422,21 @@ export interface Layer {
   textEffect?: TextEffect;
   textProgress?: number; // 0 to 100% keyframable animation progress
   textSpeed?: number; // Animation speed multiplier (0.25x to 5x, defaults to 1.0)
+  textAlign?: TextAlign; // multi-line alignment (defaults to center)
+  letterSpacing?: number; // px, -10 to 60
+  lineHeight?: number; // multiplier, 0.8 to 3 (defaults to 1.25)
+  textUppercase?: boolean;
+  textShadowColor?: string;
+  textShadowBlur?: number; // 0 to 60
+  textShadowOffsetX?: number;
+  textShadowOffsetY?: number;
+  textStagger?: number; // per-letter stagger amount 0.1 to 1.5 (defaults 0.7)
+  counterFrom?: number;
+  counterTo?: number;
+  counterDecimals?: number;
+  counterPrefix?: string;
+  counterSuffix?: string;
+  counterSeparator?: boolean; // thousands separator
   // Audio / Music / SFX specific
   soundEffect?: SoundEffectType;
   audioType?: AudioLayerType;
@@ -488,11 +622,54 @@ export interface Layer {
   scaleY?: number;
   rotation?: number;
   opacity?: number;
+  // Appearance & procedural motion (universal)
+  blendMode?: BlendMode;
+  wiggleEnabled?: boolean;
+  wiggleAmount?: number; // position wiggle in px (0 to 200)
+  wiggleRotation?: number; // rotation wiggle in degrees (0 to 90)
+  wiggleScale?: number; // scale wiggle in % (0 to 50)
+  wiggleFrequency?: number; // wiggles per second (0.1 to 12)
+  wiggleSeed?: number;
+  labelColor?: string; // timeline / layer stack color tag
+  // Looping procedural behaviour (pulse, float, spin...) applied on top of keyframes
+  loopBehavior?: LoopBehavior;
+  loopSpeed?: number; // cycles per second (0.1 to 6)
+  loopAmount?: number; // strength 0 to 300 (%)
+  // Motion trail / echo (draws delayed copies of the layer)
+  echoEnabled?: boolean;
+  echoCount?: number; // 1 to 12
+  echoDelay?: number; // seconds between echoes (0.01 to 0.4)
+  echoFalloff?: number; // opacity multiplier per echo (0.2 to 0.95)
+  // Particle system
+  particleMode?: ParticleMode;
+  particleShape?: ParticleShape;
+  particleCount?: number; // 5 to 400
+  particleColors?: string[];
+  particleSize?: number; // px
+  particleSizeVariance?: number; // 0 to 1
+  particleSpeed?: number; // multiplier 0.1 to 5
+  particleGravity?: number; // -2 to 3
+  particleSpread?: number; // emission cone in degrees (10 to 360)
+  particleLifetime?: number; // seconds per particle (0.3 to 8)
+  particleLoop?: boolean; // repeat bursts
+  particleInterval?: number; // seconds between bursts when looping
+  particleSpin?: boolean;
+  particleFade?: boolean;
+  particleGlow?: boolean;
+  particleSeed?: number;
+  particleShowArea?: boolean;
   // Timeline in/out range (After Effects style layer bar & trimming)
   startTime?: number; // in seconds, defaults to 0
   endTime?: number;   // in seconds, defaults to composition duration
   // Top-level Layer Transitions (Fade In/Out & Scale In/Out - applied on top level without modifying normal keyframes)
   fadeInOut?: boolean;
+  fadeEasing?: EasingType; // optional easing override for fade/scale transitions
+  slideInOut?: boolean;
+  slideDirection?: 'left' | 'right' | 'up' | 'down';
+  slideDistance?: number; // px (defaults 120)
+  slideDuration?: number; // seconds (defaults 0.5)
+  slideInOnly?: boolean;
+  slideOutOnly?: boolean;
   fadeDuration?: number; // in seconds (defaults to 0.5s or half of layer duration)
   fadeInOnly?: boolean;
   fadeOutOnly?: boolean;
@@ -503,6 +680,7 @@ export interface Layer {
   scaleOutOnly?: boolean;
   // Top-level Layer Filters (Glow, Wave, Black & White, Glitch, Noise, Shatter, Wobble, Blur)
   filters?: LayerFilterItem[]; // Stack of multiple FX filters applied in sequence
+  fxMix?: number; // 0 to 100 master mix for the whole FX stack (overridden by filterIntensity keyframes)
   filterType?: LayerFilterType;
   filterIntensity?: number; // 0 to 100% (keyframable via 'filterIntensity')
   // Blur properties
@@ -549,6 +727,8 @@ export interface Layer {
   graphAxisColor?: string;
   graphTextColor?: string;
   graphBarSpacing?: number;
+  graphFontScale?: number; // label/value text size multiplier (0.5 to 2.5)
+  cardFontScale?: number; // card title/subtitle/badge size multiplier (0.5 to 2.5)
   // Animatable tracks
   keyframes: Partial<Record<AnimatableProp, Keyframe[]>>;
 }
@@ -575,6 +755,8 @@ export interface MotionTemplate {
   badge?: string;
   duration: number;
   canvasBg: string;
+  /** Bump when a template's design changes so stale saved copies are not reused */
+  version?: number;
   createLayers: () => Layer[];
 }
 
@@ -599,6 +781,7 @@ export interface Composition {
   canvasBg: string;
   resolution?: CanvasResolution;
   templateId?: string;
+  templateVersion?: number;
   createdAt?: number;
 }
 

@@ -15,7 +15,7 @@ export function ShapeStyleSection() {
   const pointCount = selectedLayer.pathPoints?.length ?? 0;
 
   return (
-    <div className="bg-[#1a1a1e] p-2.5 rounded border border-[#28282e] space-y-2.5">
+    <div className="mfx-panel p-2.5 rounded-lg space-y-2.5">
       <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
         <Shapes className="w-3 h-3 text-purple-400" />
         Appearance & Borders

@@ -18,9 +18,21 @@ export function Timeline({ height }: TimelineProps) {
     pausePlay,
     setCurrentTime,
     selectedKeyframe,
-    deleteSelectedKeyframe,
+    selectedKeyframes,
+    deleteSelectedKeyframes,
+    clearSelectedKeyframes,
     selectedLayerId,
+    selectedLayerIds,
+    selectLayer,
+    selectAllLayers,
     deleteLayer,
+    deleteLayersBatch,
+    duplicateSelectedLayers,
+    copySelectedLayers,
+    pasteLayers,
+    nudgeSelectedLayers,
+    stepFrame,
+    exportFps,
     undo,
     redo,
     importTemplateLayer,
@@ -58,52 +70,119 @@ export function Timeline({ height }: TimelineProps) {
     window.addEventListener('mouseup', onMouseUp);
   };
 
-  // Keyboard Shortcuts (Undo/Redo, Space to play/pause, Delete to remove keyframe/layer)
+  // Global Keyboard Shortcuts (single source of truth for editing keys)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      const activeTag = document.activeElement?.tagName;
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag || '')) return;
+      const active = document.activeElement as HTMLElement | null;
+      const activeTag = active?.tagName;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag || '') || active?.isContentEditable) return;
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
 
       // Undo / Redo
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      if (mod && key === 'z') {
         e.preventDefault();
-        if (e.shiftKey) {
-          redo();
-        } else {
-          undo();
-        }
+        if (e.shiftKey) redo();
+        else undo();
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+      if (mod && key === 'y') {
         e.preventDefault();
         redo();
         return;
       }
 
-      // After Effects Shortcut: Split Layer at playhead (Ctrl+Shift+D / Cmd+Shift+D)
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'd') {
+      // Split Layer at playhead (Ctrl+Shift+D)
+      if (mod && e.shiftKey && key === 'd') {
         e.preventDefault();
-        if (selectedLayerId) {
-          splitLayerAtCurrentTime(selectedLayerId);
+        if (selectedLayerId) splitLayerAtCurrentTime(selectedLayerId);
+        return;
+      }
+      // Duplicate selection (Ctrl+D)
+      if (mod && key === 'd') {
+        e.preventDefault();
+        duplicateSelectedLayers();
+        return;
+      }
+      // Clipboard
+      if (mod && key === 'c') {
+        if (window.getSelection()?.toString()) return;
+        e.preventDefault();
+        copySelectedLayers();
+        return;
+      }
+      if (mod && key === 'x') {
+        e.preventDefault();
+        if (copySelectedLayers() > 0) {
+          deleteLayersBatch(selectedLayerIds.length > 0 ? selectedLayerIds : selectedLayerId ? [selectedLayerId] : []);
         }
         return;
       }
+      if (mod && key === 'v') {
+        e.preventDefault();
+        pasteLayers();
+        return;
+      }
+      if (mod && key === 'a') {
+        e.preventDefault();
+        selectAllLayers();
+        return;
+      }
+      if (mod) return;
 
-      // After Effects Shortcut: Set In-Point to playhead ([)
+      // Set In / Out points to playhead
       if (e.key === '[') {
         e.preventDefault();
-        if (selectedLayerId) {
-          trimLayerInToCurrentTime(selectedLayerId);
-        }
+        if (selectedLayerId) trimLayerInToCurrentTime(selectedLayerId);
+        return;
+      }
+      if (e.key === ']') {
+        e.preventDefault();
+        if (selectedLayerId) trimLayerOutToCurrentTime(selectedLayerId);
         return;
       }
 
-      // After Effects Shortcut: Set Out-Point to playhead (])
-      if (e.key === ']') {
+      // Nudge (Shift = 10px)
+      const arrows: Record<string, [number, number]> = {
+        ArrowLeft: [-1, 0],
+        ArrowRight: [1, 0],
+        ArrowUp: [0, -1],
+        ArrowDown: [0, 1],
+      };
+      if (arrows[e.key] && (selectedLayerId || selectedLayerIds.length > 0)) {
         e.preventDefault();
-        if (selectedLayerId) {
-          trimLayerOutToCurrentTime(selectedLayerId);
-        }
+        const step = e.shiftKey ? 10 : 1;
+        nudgeSelectedLayers(arrows[e.key][0] * step, arrows[e.key][1] * step);
+        return;
+      }
+
+      // Frame stepping & jumps
+      if (e.key === ',' || e.key === '<') {
+        e.preventDefault();
+        stepFrame(-1);
+        return;
+      }
+      if (e.key === '.' || e.key === '>') {
+        e.preventDefault();
+        stepFrame(1);
+        return;
+      }
+      if (e.key === 'Home') {
+        e.preventDefault();
+        pausePlay();
+        setCurrentTime(0);
+        return;
+      }
+      if (e.key === 'End') {
+        e.preventDefault();
+        pausePlay();
+        setCurrentTime(duration);
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        clearSelectedKeyframes();
+        selectLayer(null);
         return;
       }
 
@@ -111,11 +190,13 @@ export function Timeline({ height }: TimelineProps) {
         e.preventDefault();
         togglePlay();
       } else if (e.code === 'Delete' || e.code === 'Backspace') {
-        if (selectedKeyframe) {
-          e.preventDefault();
-          deleteSelectedKeyframe();
+        e.preventDefault();
+        if (selectedKeyframes.length > 0 || selectedKeyframe) {
+          // Keyframes take priority over layers
+          deleteSelectedKeyframes();
+        } else if (selectedLayerIds.length > 1) {
+          deleteLayersBatch(selectedLayerIds);
         } else if (selectedLayerId) {
-          e.preventDefault();
           deleteLayer(selectedLayerId);
         }
       }
@@ -125,15 +206,29 @@ export function Timeline({ height }: TimelineProps) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
     togglePlay,
+    pausePlay,
+    setCurrentTime,
+    duration,
     selectedKeyframe,
-    deleteSelectedKeyframe,
+    selectedKeyframes,
+    deleteSelectedKeyframes,
     selectedLayerId,
+    selectedLayerIds,
     deleteLayer,
+    deleteLayersBatch,
     undo,
     redo,
     splitLayerAtCurrentTime,
     trimLayerInToCurrentTime,
     trimLayerOutToCurrentTime,
+    duplicateSelectedLayers,
+    copySelectedLayers,
+    pasteLayers,
+    selectAllLayers,
+    nudgeSelectedLayers,
+    stepFrame,
+    clearSelectedKeyframes,
+    selectLayer,
   ]);
 
   const playheadPct = Math.min(100, Math.max(0, (currentTime / duration) * 100));
@@ -182,7 +277,7 @@ export function Timeline({ height }: TimelineProps) {
             {/* Left track names spacer alignment with TimeRuler */}
             <div className="w-64 border-r border-[#242428] bg-[#161619] shrink-0 h-full px-3 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
               <span>Timeline Tracks</span>
-              <span className="font-mono text-purple-400">FPS: 60</span>
+              <span className="font-mono text-purple-400">FPS: {exportFps}</span>
             </div>
 
             {/* Right ruler pane */}

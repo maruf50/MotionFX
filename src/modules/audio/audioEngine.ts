@@ -98,6 +98,34 @@ export const SOUND_EFFECTS_CATALOG: SoundEffectMeta[] = [
     duration: 0.22,
     description: 'Fast crisp whip for snappy typography and micro-moves',
   },
+  {
+    type: 'ambientBed',
+    label: 'Ambient Music Bed',
+    category: 'ambient',
+    duration: 20,
+    description: 'Soft chord pads, pluck arpeggio and a gentle pulse — stretches to the layer length',
+  },
+  {
+    type: 'typing',
+    label: 'Typing',
+    category: 'ui',
+    duration: 1.2,
+    description: 'Soft keyboard ticks for text being typed — stretches to the layer length',
+  },
+  {
+    type: 'shimmer',
+    label: 'Shimmer',
+    category: 'ui',
+    duration: 1.1,
+    description: 'Glassy high arpeggio sparkle for reveals and logos',
+  },
+  {
+    type: 'riser',
+    label: 'Riser',
+    category: 'motion',
+    duration: 1.4,
+    description: 'Filtered noise build-up that leads into a transition',
+  },
 ];
 
 // Cache for decoded custom audio buffers
@@ -114,7 +142,9 @@ export function playSoundEffect(
   type: SoundEffectType,
   volume = 80,
   pitch = 1.0,
-  destination?: AudioNode
+  destination?: AudioNode,
+  /** Length in seconds for stretchable sounds (music bed, typing). Ignored by one-shots. */
+  durationSec?: number
 ): { stop: () => void } {
   try {
     const ctx = getAudioContext();
@@ -412,6 +442,187 @@ export function playSoundEffect(
         activeNodes.push(noise);
         break;
       }
+
+      case 'ambientBed': {
+        // Minimal music bed: lowpassed chord pads + pluck arpeggio + soft sub pulse (~100 BPM)
+        const D = Math.max(2, durationSec ?? 20);
+        const beat = 0.6 / safePitch;
+        const bar = beat * 4;
+        const chords = [
+          [174.61, 220.0, 261.63, 329.63], // Fmaj7
+          [130.81, 196.0, 246.94, 329.63], // Cmaj7
+          [110.0, 196.0, 261.63, 329.63], // Am7
+          [98.0, 196.0, 261.63, 293.66], // Gsus4
+        ];
+        const bus = ctx.createGain();
+        bus.gain.setValueAtTime(0.0001, now);
+        bus.gain.exponentialRampToValueAtTime(1, now + 1.2);
+        bus.gain.setValueAtTime(1, now + Math.max(1.3, D - 1.6));
+        bus.gain.exponentialRampToValueAtTime(0.0001, now + D);
+        const lpf = ctx.createBiquadFilter();
+        lpf.type = 'lowpass';
+        lpf.frequency.setValueAtTime(1100, now);
+        bus.connect(lpf);
+        lpf.connect(masterGain);
+        activeNodes.push(bus, lpf);
+
+        const bars = Math.ceil(D / bar);
+        for (let b = 0; b < bars; b++) {
+          const t0 = now + b * bar;
+          const chord = chords[b % chords.length];
+          // Pads: two slightly detuned voices per note
+          chord.forEach((f) => {
+            [-3, 3].forEach((cents) => {
+              const osc = ctx.createOscillator();
+              osc.type = 'triangle';
+              osc.frequency.setValueAtTime(f * safePitch, t0);
+              osc.detune.setValueAtTime(cents, t0);
+              const g = ctx.createGain();
+              g.gain.setValueAtTime(0.0001, t0);
+              g.gain.linearRampToValueAtTime(0.045, t0 + 0.5);
+              g.gain.setValueAtTime(0.045, t0 + bar - 0.3);
+              g.gain.linearRampToValueAtTime(0.0001, t0 + bar + 0.4);
+              osc.connect(g);
+              g.connect(bus);
+              osc.start(t0);
+              osc.stop(t0 + bar + 0.45);
+              activeNodes.push(osc, g);
+            });
+          });
+          // Pluck arpeggio (8th notes, one octave up) from bar 2
+          if (b >= 1) {
+            const pattern = [0, 2, 1, 3, 2, 1, 3, 2];
+            pattern.forEach((idx, k) => {
+              const tn = t0 + k * (beat / 2);
+              if (tn > now + D - 0.3) return;
+              const osc = ctx.createOscillator();
+              osc.type = 'sine';
+              osc.frequency.setValueAtTime(chord[idx] * 2 * safePitch, tn);
+              const g = ctx.createGain();
+              g.gain.setValueAtTime(0.0001, tn);
+              g.gain.linearRampToValueAtTime(0.09, tn + 0.01);
+              g.gain.exponentialRampToValueAtTime(0.0001, tn + 0.35);
+              osc.connect(g);
+              g.connect(bus);
+              osc.start(tn);
+              osc.stop(tn + 0.4);
+              activeNodes.push(osc, g);
+            });
+          }
+          // Soft sub pulse on every beat from bar 2
+          if (b >= 1) {
+            for (let k = 0; k < 4; k++) {
+              const tk = t0 + k * beat;
+              if (tk > now + D - 0.3) break;
+              const osc = ctx.createOscillator();
+              osc.type = 'sine';
+              osc.frequency.setValueAtTime(110, tk);
+              osc.frequency.exponentialRampToValueAtTime(48, tk + 0.18);
+              const g = ctx.createGain();
+              g.gain.setValueAtTime(0.0001, tk);
+              g.gain.linearRampToValueAtTime(0.32, tk + 0.008);
+              g.gain.exponentialRampToValueAtTime(0.0001, tk + 0.28);
+              osc.connect(g);
+              g.connect(masterGain);
+              osc.start(tk);
+              osc.stop(tk + 0.3);
+              activeNodes.push(osc, g);
+            }
+          }
+        }
+        break;
+      }
+
+      case 'typing': {
+        // Soft key ticks at a human, slightly irregular rhythm
+        const D = Math.max(0.2, durationSec ?? 1.2);
+        let t = 0;
+        let i = 0;
+        while (t < D) {
+          const tk = now + t;
+          const len = 0.03;
+          const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * len), ctx.sampleRate);
+          const d = buf.getChannelData(0);
+          for (let j = 0; j < d.length; j++) d[j] = (Math.random() * 2 - 1) * Math.exp(-j / (d.length * 0.18));
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          const hp = ctx.createBiquadFilter();
+          hp.type = 'bandpass';
+          hp.frequency.setValueAtTime((2200 + (i % 3) * 400) * safePitch, tk);
+          hp.Q.setValueAtTime(1.2, tk);
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.55, tk);
+          src.connect(hp);
+          hp.connect(g);
+          g.connect(masterGain);
+          src.start(tk);
+          src.stop(tk + len);
+          activeNodes.push(src, hp, g);
+          const r = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1;
+          t += 0.065 + r * 0.07;
+          i++;
+        }
+        break;
+      }
+
+      case 'shimmer': {
+        // Glassy rising arpeggio with soft tails
+        const notes = [1046.5, 1318.5, 1568.0, 2093.0, 2637.0];
+        notes.forEach((f, k) => {
+          const tn = now + k * 0.07;
+          const osc = ctx.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(f * safePitch, tn);
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, tn);
+          g.gain.linearRampToValueAtTime(0.22, tn + 0.01);
+          g.gain.exponentialRampToValueAtTime(0.0001, tn + 0.8);
+          osc.connect(g);
+          g.connect(masterGain);
+          osc.start(tn);
+          osc.stop(tn + 0.85);
+          activeNodes.push(osc, g);
+        });
+        break;
+      }
+
+      case 'riser': {
+        // Noise build-up sweeping upward, cut sharply at the top
+        const duration = 1.4 / safePitch;
+        const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * duration), ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let j = 0; j < d.length; j++) d[j] = Math.random() * 2 - 1;
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.Q.setValueAtTime(1.5, now);
+        bp.frequency.setValueAtTime(250, now);
+        bp.frequency.exponentialRampToValueAtTime(7000, now + duration);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(0.7, now + duration * 0.95);
+        g.gain.linearRampToValueAtTime(0.0001, now + duration);
+        src.connect(bp);
+        bp.connect(g);
+        g.connect(masterGain);
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(180 * safePitch, now);
+        osc.frequency.exponentialRampToValueAtTime(900 * safePitch, now + duration);
+        const og = ctx.createGain();
+        og.gain.setValueAtTime(0.0001, now);
+        og.gain.exponentialRampToValueAtTime(0.18, now + duration * 0.95);
+        og.gain.linearRampToValueAtTime(0.0001, now + duration);
+        osc.connect(og);
+        og.connect(masterGain);
+        src.start(now);
+        src.stop(now + duration);
+        osc.start(now);
+        osc.stop(now + duration);
+        activeNodes.push(src, bp, g, osc, og);
+        break;
+      }
     }
 
     return {
@@ -578,6 +789,32 @@ export function getWaveformPreview(type: SoundEffectType, samples = 36): number[
         const t = i / samples;
         const envelope = Math.sin(t * Math.PI * 1.2) * 0.9;
         peaks.push(Math.max(0.05, Math.min(1.0, envelope)));
+      }
+      break;
+
+    case 'ambientBed':
+      for (let i = 0; i < samples; i++) {
+        const t = i / samples;
+        const env = Math.min(1, t * 8, (1 - t) * 8);
+        peaks.push(Math.max(0.1, Math.min(1.0, env * (0.55 + 0.25 * Math.abs(Math.sin(i * 0.9))))));
+      }
+      break;
+
+    case 'typing':
+      for (let i = 0; i < samples; i++) peaks.push(i % 3 === 0 ? 0.7 : i % 3 === 1 ? 0.25 : 0.08);
+      break;
+
+    case 'shimmer':
+      for (let i = 0; i < samples; i++) {
+        const t = i / samples;
+        peaks.push(Math.max(0.06, Math.exp(-t * 3) * (0.6 + Math.abs(Math.sin(i * 2.4)) * 0.4)));
+      }
+      break;
+
+    case 'riser':
+      for (let i = 0; i < samples; i++) {
+        const t = i / samples;
+        peaks.push(Math.max(0.05, Math.min(1, Math.pow(t, 1.8))));
       }
       break;
 

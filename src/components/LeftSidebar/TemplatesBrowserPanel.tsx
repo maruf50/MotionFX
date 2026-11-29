@@ -33,7 +33,7 @@ export function TemplatesBrowserPanel() {
     importAllTemplatesAsGroups,
     loadTemplate,
   } = useMotion();
-  const [expandedTemplateId, setExpandedTemplateId] = useState<string | null>('bento-grid');
+  const [expandedTemplateId, setExpandedTemplateId] = useState<string | null>('nova-saas-launch');
 
   const getLayerIcon = (layer: Layer) => {
     if (layer.type === 'text') return <Type className="w-3.5 h-3.5 text-blue-300" />;

@@ -14,6 +14,7 @@ import {
   Keyframe,
   ShapeType,
   AnimatableProp,
+  EasingType,
   SelectedKeyframeRef,
   ExportProgress,
   TextEffect,
@@ -29,7 +30,7 @@ import {
 import {
   uid,
   getInterpolatedValue,
-  getLayerTransformAtTime,
+  getBaseTransformAtTime,
   getLayerWorldTransformAtTime,
   isDescendantOf,
   setOrUpdateKeyframe,
@@ -39,6 +40,7 @@ import { TEMPLATES } from '@/modules/templates';
 import { VideoExporter } from '@/modules/export/videoExporter';
 import { renderSceneAtTime, renderSingleLayerToCanvas } from '@/modules/renderers/engine';
 import { DEFAULT_PATH_POINTS } from '@/modules/renderers/pathFollower';
+import { MOTION_PRESETS, applyPresetToLayer } from '@/modules/presets/motionPresets';
 import { STICKER_PRESETS } from '@/modules/assets/stickers';
 import {
   buildProjectJSON,
@@ -92,6 +94,19 @@ interface MotionContextType {
   deleteLayer: (id: string) => void;
   deleteLayersBatch: (ids: string[]) => void;
   duplicateLayer: (id: string) => void;
+  duplicateSelectedLayers: () => void;
+  copySelectedLayers: () => number;
+  pasteLayers: () => number;
+  hasClipboard: boolean;
+  nudgeSelectedLayers: (dx: number, dy: number) => void;
+  toggleLayerLock: (id: string) => void;
+  stepFrame: (direction: 1 | -1) => void;
+  applyMotionPreset: (
+    layerIds: string[],
+    presetId: string,
+    opts?: { duration?: number; placement?: 'auto' | 'playhead'; stagger?: number }
+  ) => void;
+  setKeyframeEasing: (layerId: string, prop: AnimatableProp, index: number, easing: EasingType | undefined) => void;
   reorderLayer: (id: string, direction: 'up' | 'down') => void;
   toggleLayerVisibility: (id: string) => void;
   // Layer timeline trimming, moving & splitting (After Effects style)
@@ -343,7 +358,7 @@ export function scaleLayerToResolution(
   if (newKeyframes.x) {
     newKeyframes.x = newKeyframes.x.map((kf) => ({
       ...kf,
-      value: hasRes
+      value: hasRes && !layer.parentId
         ? Math.round(newMidX + (kf.value - oldMidX) * uniformScale)
         : Math.round(kf.value * uniformScale),
     }));
@@ -351,7 +366,7 @@ export function scaleLayerToResolution(
   if (newKeyframes.y) {
     newKeyframes.y = newKeyframes.y.map((kf) => ({
       ...kf,
-      value: hasRes
+      value: hasRes && !layer.parentId
         ? Math.round(newMidY + (kf.value - oldMidY) * uniformScale)
         : Math.round(kf.value * uniformScale),
     }));
@@ -369,6 +384,20 @@ export function scaleLayerToResolution(
     height: newH,
     keyframes: newKeyframes,
   };
+
+  // Static (un-keyframed) positions must move too, or layers drift off-centre on resolution change.
+  // Parented layers use local offsets, so they only scale (no re-centering).
+  const isChild = Boolean(layer.parentId);
+  if (typeof layer.x === 'number') {
+    updated.x = hasRes && !isChild
+      ? Math.round(newMidX + (layer.x - oldMidX) * uniformScale)
+      : Math.round(layer.x * uniformScale);
+  }
+  if (typeof layer.y === 'number') {
+    updated.y = hasRes && !isChild
+      ? Math.round(newMidY + (layer.y - oldMidY) * uniformScale)
+      : Math.round(layer.y * uniformScale);
+  }
 
   // Preserve border width ratio across resolutions (prevent borders from shrinking)
   if (typeof layer.borderWidth === 'number' && layer.borderWidth > 0) {
@@ -493,6 +522,11 @@ export function scaleLayerToResolution(
   }
   if (typeof layer.btnBorderWidth === 'number') {
     updated.btnBorderWidth = Math.max(0, Math.round(layer.btnBorderWidth * uniformScale));
+  }
+
+  // Preserve particle metrics
+  if (typeof layer.particleSize === 'number') {
+    updated.particleSize = Math.max(1, Math.round(layer.particleSize * uniformScale * 10) / 10);
   }
 
   // Preserve cursor metrics
@@ -642,6 +676,9 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     return 60;
   });
 
+  const exportFpsRef = useRef<number>(30);
+  exportFpsRef.current = exportFps;
+
   const setExportFps = useCallback((fps: number) => {
     setExportFpsState(fps);
     if (typeof window !== 'undefined') {
@@ -682,6 +719,13 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
   const currentTimeRef = useRef<number>(0);
   currentTimeRef.current = currentTime;
   const triggeredAudioLayersRef = useRef<Set<string>>(new Set());
+  const activeAudioHandlesRef = useRef<Array<{ stop: () => void }>>([]);
+  const stopAllActiveAudio = useCallback(() => {
+    activeAudioHandlesRef.current.forEach((h) => {
+      try { h.stop(); } catch { }
+    });
+    activeAudioHandlesRef.current = [];
+  }, []);
 
   // Push snapshot to undo stack
   const pushUndo = useCallback((force: boolean = true) => {
@@ -714,103 +758,65 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     pushUndo(true);
   }, [pushUndo]);
 
-  const undo = useCallback(() => {
-    setUndoStack((prevUndo) => {
-      if (prevUndo.length === 0) return prevUndo;
-      const nextUndo = [...prevUndo];
-      const targetSnapshot = nextUndo.pop()!;
+  const undoStackRef = useRef<HistorySnapshot[]>([]);
+  undoStackRef.current = undoStack;
+  const redoStackRef = useRef<HistorySnapshot[]>([]);
+  redoStackRef.current = redoStack;
 
-      const currentSnapshot: HistorySnapshot = {
-        layers: JSON.parse(JSON.stringify(layersRef.current)),
-        selectedLayerId: selectedLayerIdRef.current,
-        selectedLayerIds: [...selectedLayerIdsRef.current],
-        duration: durationRef.current,
-        canvasBg: canvasBgRef.current,
-        canvasResolution: { ...canvasResolutionRef.current },
-      };
+  const captureSnapshot = useCallback((): HistorySnapshot => ({
+    layers: JSON.parse(JSON.stringify(layersRef.current)),
+    selectedLayerId: selectedLayerIdRef.current,
+    selectedLayerIds: [...selectedLayerIdsRef.current],
+    duration: durationRef.current,
+    canvasBg: canvasBgRef.current,
+    canvasResolution: { ...canvasResolutionRef.current },
+  }), []);
 
-      setRedoStack((prevRedo) => {
-        const next = [...prevRedo, currentSnapshot];
-        if (next.length > MAX_HISTORY_STEPS) {
-          return next.slice(next.length - MAX_HISTORY_STEPS);
-        }
-        return next;
-      });
-
-      setLayers(targetSnapshot.layers);
-      setSelectedLayerId(targetSnapshot.selectedLayerId);
-      if (targetSnapshot.selectedLayerIds) {
-        setSelectedLayerIdsState(targetSnapshot.selectedLayerIds);
-      } else {
-        setSelectedLayerIdsState(
-          targetSnapshot.selectedLayerId ? [targetSnapshot.selectedLayerId] : []
-        );
-      }
-      if (targetSnapshot.duration !== undefined) setDurationState(targetSnapshot.duration);
-      if (targetSnapshot.canvasBg !== undefined) setCanvasBg(targetSnapshot.canvasBg);
-      if (targetSnapshot.canvasResolution) {
-        setCanvasResolutionState(targetSnapshot.canvasResolution);
-        try {
-          localStorage.setItem(
-            'motionfx_canvas_resolution',
-            JSON.stringify(targetSnapshot.canvasResolution)
-          );
-        } catch { }
-      }
-      setSelectedKeyframe(null);
-
-      return nextUndo;
-    });
+  const restoreSnapshot = useCallback((target: HistorySnapshot) => {
+    setLayers(target.layers);
+    setSelectedLayerId(target.selectedLayerId);
+    setSelectedLayerIdsState(
+      target.selectedLayerIds ?? (target.selectedLayerId ? [target.selectedLayerId] : [])
+    );
+    if (target.duration !== undefined) setDurationState(target.duration);
+    if (target.canvasBg !== undefined) setCanvasBg(target.canvasBg);
+    if (target.canvasResolution) {
+      setCanvasResolutionState(target.canvasResolution);
+      try {
+        localStorage.setItem('motionfx_canvas_resolution', JSON.stringify(target.canvasResolution));
+      } catch { }
+    }
+    setSelectedKeyframe(null);
+    setSelectedKeyframes([]);
   }, []);
+
+  // NOTE: side effects are kept out of state updater functions so React StrictMode
+  // (which double-invokes updaters) never pushes duplicate history entries.
+  const undo = useCallback(() => {
+    const stack = undoStackRef.current;
+    if (stack.length === 0) return;
+    const target = stack[stack.length - 1];
+    const nextUndo = stack.slice(0, -1);
+    const nextRedo = [...redoStackRef.current, captureSnapshot()].slice(-MAX_HISTORY_STEPS);
+    undoStackRef.current = nextUndo;
+    redoStackRef.current = nextRedo;
+    setUndoStack(nextUndo);
+    setRedoStack(nextRedo);
+    restoreSnapshot(target);
+  }, [captureSnapshot, restoreSnapshot]);
 
   const redo = useCallback(() => {
-    setRedoStack((prevRedo) => {
-      if (prevRedo.length === 0) return prevRedo;
-      const nextRedo = [...prevRedo];
-      const targetSnapshot = nextRedo.pop()!;
-
-      const currentSnapshot: HistorySnapshot = {
-        layers: JSON.parse(JSON.stringify(layersRef.current)),
-        selectedLayerId: selectedLayerIdRef.current,
-        selectedLayerIds: [...selectedLayerIdsRef.current],
-        duration: durationRef.current,
-        canvasBg: canvasBgRef.current,
-        canvasResolution: { ...canvasResolutionRef.current },
-      };
-
-      setUndoStack((prevUndo) => {
-        const next = [...prevUndo, currentSnapshot];
-        if (next.length > MAX_HISTORY_STEPS) {
-          return next.slice(next.length - MAX_HISTORY_STEPS);
-        }
-        return next;
-      });
-
-      setLayers(targetSnapshot.layers);
-      setSelectedLayerId(targetSnapshot.selectedLayerId);
-      if (targetSnapshot.selectedLayerIds) {
-        setSelectedLayerIdsState(targetSnapshot.selectedLayerIds);
-      } else {
-        setSelectedLayerIdsState(
-          targetSnapshot.selectedLayerId ? [targetSnapshot.selectedLayerId] : []
-        );
-      }
-      if (targetSnapshot.duration !== undefined) setDurationState(targetSnapshot.duration);
-      if (targetSnapshot.canvasBg !== undefined) setCanvasBg(targetSnapshot.canvasBg);
-      if (targetSnapshot.canvasResolution) {
-        setCanvasResolutionState(targetSnapshot.canvasResolution);
-        try {
-          localStorage.setItem(
-            'motionfx_canvas_resolution',
-            JSON.stringify(targetSnapshot.canvasResolution)
-          );
-        } catch { }
-      }
-      setSelectedKeyframe(null);
-
-      return nextRedo;
-    });
-  }, []);
+    const stack = redoStackRef.current;
+    if (stack.length === 0) return;
+    const target = stack[stack.length - 1];
+    const nextRedo = stack.slice(0, -1);
+    const nextUndo = [...undoStackRef.current, captureSnapshot()].slice(-MAX_HISTORY_STEPS);
+    undoStackRef.current = nextUndo;
+    redoStackRef.current = nextRedo;
+    setUndoStack(nextUndo);
+    setRedoStack(nextRedo);
+    restoreSnapshot(target);
+  }, [captureSnapshot, restoreSnapshot]);
 
 
   // Change canvas resolution with proportional layer & border scaling
@@ -926,23 +932,53 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     }
 
     lastTimeRef.current = performance.now();
+    let isFirstFrame = true;
 
     const loop = (now: number) => {
       const dt = Math.min(0.1, (now - lastTimeRef.current) / 1000);
       lastTimeRef.current = now;
 
-      const prevTime = currentTimeRef.current;
+      let prevTime = currentTimeRef.current;
       let nextTime = prevTime + dt;
       let shouldStop = false;
 
       if (nextTime >= duration) {
         if (isLooping) {
           nextTime = 0;
+          // Treat the wrap as coming from just before 0 so layers starting at 0s re-trigger
+          prevTime = -0.0001;
           triggeredAudioLayersRef.current.clear();
+          stopAllActiveAudio();
         } else {
           nextTime = duration;
           shouldStop = true;
         }
+      }
+
+      // Resume custom music that should already be playing when playback starts mid-clip
+      if (isFirstFrame) {
+        isFirstFrame = false;
+        layersRef.current.forEach((l) => {
+          if (l.type !== 'audio' || !l.visible || l.audioMuted) return;
+          const isCustom = l.audioType === 'custom' && Boolean(l.audioCustomUrl);
+          const isBed = !isCustom && l.soundEffect === 'ambientBed';
+          if (!isCustom && !isBed) return;
+          const st = l.startTime ?? 0;
+          const en = l.endTime ?? duration;
+          if (prevTime > st + 0.02 && prevTime < en - 0.5 && !triggeredAudioLayersRef.current.has(l.id)) {
+            triggeredAudioLayersRef.current.add(l.id);
+            const vol = typeof l.audioVolume === 'number' ? l.audioVolume : 80;
+            const pitch = typeof l.audioPitch === 'number' ? l.audioPitch : 1.0;
+            if (isCustom) {
+              playCustomAudio(l.audioCustomUrl!, vol, pitch, prevTime - st, Boolean(l.audioLoop)).then((h) =>
+                activeAudioHandlesRef.current.push(h)
+              );
+            } else {
+              // Music bed: play the remaining length so it still ends with the layer
+              activeAudioHandlesRef.current.push(playSoundEffect('ambientBed', vol, pitch, undefined, en - prevTime));
+            }
+          }
+        });
       }
 
       // Check audio playback for active audio layers
@@ -956,9 +992,19 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
             const vol = typeof l.audioVolume === 'number' ? l.audioVolume : 80;
             const pitch = typeof l.audioPitch === 'number' ? l.audioPitch : 1.0;
             if (l.audioType === 'custom' && l.audioCustomUrl) {
-              playCustomAudio(l.audioCustomUrl, vol, pitch, 0, Boolean(l.audioLoop));
+              playCustomAudio(l.audioCustomUrl, vol, pitch, 0, Boolean(l.audioLoop)).then((h) =>
+                activeAudioHandlesRef.current.push(h)
+              );
             } else {
-              playSoundEffect(l.soundEffect || 'whoosh', vol, pitch);
+              activeAudioHandlesRef.current.push(
+                playSoundEffect(
+                  l.soundEffect || 'whoosh',
+                  vol,
+                  pitch,
+                  undefined,
+                  Math.max(0.1, (l.endTime ?? duration) - st)
+                )
+              );
             }
           }
         }
@@ -981,8 +1027,11 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         cancelAnimationFrame(animationFrameRef.current);
         animationFrameRef.current = null;
       }
+      // Pausing / stopping playback must silence long-running music tracks
+      stopAllActiveAudio();
+      triggeredAudioLayersRef.current.clear();
     };
-  }, [isPlaying, duration, isLooping]);
+  }, [isPlaying, duration, isLooping, stopAllActiveAudio]);
 
   // Playback Controls
   const togglePlay = useCallback(() => {
@@ -1043,8 +1092,8 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         baseW = 180;
         baseH = 90;
       } else if (shapeType === 'bar') {
-        baseW = 280;
-        baseH = 40;
+        baseW = 340;
+        baseH = 48;
         baseRadius = 14;
         baseBorderW = 2;
         layerName = `Progress Bar ${layers.length + 1}`;
@@ -1059,13 +1108,13 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         baseBorderW = 2;
         layerName = `Move Along Path ${layers.length + 1}`;
       } else if (shapeType === 'array') {
-        baseW = 220;
-        baseH = 180;
+        baseW = 240;
+        baseH = 190;
         baseBorderW = 2;
         layerName = `Array Matrix ${layers.length + 1}`;
       } else if (shapeType === 'card') {
-        baseW = 240;
-        baseH = 150;
+        baseW = 260;
+        baseH = 170;
         baseBorderW = 2;
         layerName = `Card Stack ${layers.length + 1}`;
       } else if (shapeType === 'pathDraw') {
@@ -1074,8 +1123,8 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         baseBorderW = 3;
         layerName = `Path Draw ${layers.length + 1}`;
       } else if (shapeType === 'button') {
-        baseW = 160;
-        baseH = 48;
+        baseW = 210;
+        baseH = 58;
         baseBorderW = 1;
         layerName = `Motion Button ${layers.length + 1}`;
       } else if (shapeType === 'cursor') {
@@ -1084,11 +1133,16 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         baseBorderW = 1;
         layerName = `Motion Cursor ${layers.length + 1}`;
       } else if (shapeType === 'graph') {
-        baseW = 320;
-        baseH = 220;
+        baseW = 380;
+        baseH = 250;
         baseBorderW = 1;
         baseRadius = 12;
         layerName = `Graph & Chart ${layers.length + 1}`;
+      } else if (shapeType === 'particles') {
+        baseW = 420;
+        baseH = 260;
+        baseBorderW = 0;
+        layerName = `Particles ${layers.length + 1}`;
       } else if (shapeType === 'custom') {
         baseW = 200;
         baseH = 160;
@@ -1102,8 +1156,9 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         type: 'shape',
         shapeType,
         visible: true,
-        width: Math.max(10, Math.round(baseW * us)),
-        height: Math.max(10, Math.round(baseH * us)),
+        // Authored at the 800x450 design size; scaleLayerToResolution() below adapts every metric
+        width: baseW,
+        height: baseH,
         sides: shapeType === 'star' ? 5 : shapeType === 'polygon' ? 6 : undefined,
         fill:
           shapeType === 'line' || shapeType === 'graph'
@@ -1125,9 +1180,9 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
           shapeType === 'graph'
             ? 0
             : shapeType === 'card'
-              ? Math.max(1, Math.round(2 * us))
-              : Math.max(1, Math.round(baseBorderW * us)),
-        borderRadius: Math.max(0, Math.round(baseRadius * us)),
+              ? 2
+              : baseBorderW,
+        borderRadius: baseRadius,
         borderStyle: 'solid',
         animateDash: false,
         easing: 'easeOutCubic',
@@ -1138,8 +1193,8 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         barFillColor: shapeType === 'bar' ? color : undefined,
         barShowLabel: shapeType === 'bar' ? true : undefined,
         barLabelColor: shapeType === 'bar' ? '#ffffff' : undefined,
-        barFontSize: shapeType === 'bar' ? 13 : undefined,
-        barThickness: shapeType === 'bar' ? 14 : undefined,
+        barFontSize: shapeType === 'bar' ? 17 : undefined,
+        barThickness: shapeType === 'bar' ? 18 : undefined,
         // Branching defaults
         branchCount: shapeType === 'branching' ? 4 : undefined,
         branchLength: shapeType === 'branching' ? 130 : undefined,
@@ -1167,7 +1222,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         isPenEditing: shapeType === 'custom' ? true : undefined,
         followerCount: shapeType === 'pathFollower' ? 5 : undefined,
         followerType: shapeType === 'pathFollower' ? 'circle' : undefined,
-        followerSize: shapeType === 'pathFollower' ? 22 : undefined,
+        followerSize: shapeType === 'pathFollower' ? 24 : undefined,
         followerColor: shapeType === 'pathFollower' ? color : undefined,
         followerSpeed: shapeType === 'pathFollower' ? 3.0 : undefined,
         followerSpacing: shapeType === 'pathFollower' ? 0.14 : undefined,
@@ -1184,7 +1239,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         arrayCols: shapeType === 'array' ? 5 : undefined,
         arrayGap: shapeType === 'array' ? 14 : undefined,
         arrayShape: shapeType === 'array' ? 'circle' : undefined,
-        arrayItemSize: shapeType === 'array' ? 22 : undefined,
+        arrayItemSize: shapeType === 'array' ? 26 : undefined,
         arrayCustomEmoji: shapeType === 'array' ? '⚡' : undefined,
         arrayAnimType: shapeType === 'array' ? 'pop' : undefined,
         arrayAnimDuration: shapeType === 'array' ? 2.5 : undefined,
@@ -1219,19 +1274,20 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         cardProgress: shapeType === 'card' ? 100 : undefined,
         // Path Draw defaults
         pathDrawType: shapeType === 'pathDraw' ? 'wave' : undefined,
-        pathDrawStrokeWidth: shapeType === 'pathDraw' ? 4 : undefined,
+        pathDrawStrokeWidth: shapeType === 'pathDraw' ? 5 : undefined,
         pathDrawColor: shapeType === 'pathDraw' ? color : undefined,
         pathDrawDashed: shapeType === 'pathDraw' ? false : undefined,
         pathDrawArrow: shapeType === 'pathDraw' ? true : undefined,
         pathDrawAnimated: shapeType === 'pathDraw' ? true : undefined,
         pathDrawDuration: shapeType === 'pathDraw' ? 2.5 : undefined,
         pathDrawText: shapeType === 'pathDraw' ? 'CREATIVE MOTION' : undefined,
-        pathDrawTextFontSize: shapeType === 'pathDraw' ? 13 : undefined,
+        pathDrawTextFontSize: shapeType === 'pathDraw' ? 20 : undefined,
         pathDrawTextColor: shapeType === 'pathDraw' ? '#ffffff' : undefined,
         pathDrawTextAnimation: shapeType === 'pathDraw' ? 'reveal' : undefined,
         // Button defaults
         btnStyle: shapeType === 'button' ? 'pill' : undefined,
         btnText: shapeType === 'button' ? 'Get Started' : undefined,
+        btnFontSize: shapeType === 'button' ? 19 : undefined,
         btnSubtext: shapeType === 'button' ? '' : undefined,
         btnIcon: shapeType === 'button' ? 'arrow' : undefined,
         btnIconPosition: shapeType === 'button' ? 'left' : undefined,
@@ -1244,7 +1300,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         btnGradientEnd: shapeType === 'button' ? '#ec4899' : undefined,
         btnTextColor: shapeType === 'button' ? '#ffffff' : undefined,
         btnSubtextColor: shapeType === 'button' ? 'rgba(255, 255, 255, 0.65)' : undefined,
-        btnBorderRadius: shapeType === 'button' ? 12 : undefined,
+        btnBorderRadius: shapeType === 'button' ? 14 : undefined,
         btnBorderWidth: shapeType === 'button' ? 1 : undefined,
         btnBorderColor: shapeType === 'button' ? 'rgba(255, 255, 255, 0.25)' : undefined,
         btnGlow: shapeType === 'button' ? false : undefined,
@@ -1254,7 +1310,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         // Cursor defaults
         cursorType: shapeType === 'cursor' ? 'triangle' : undefined,
         cursorColor: shapeType === 'cursor' ? '#ffffff' : undefined,
-        cursorSize: shapeType === 'cursor' ? 26 : undefined,
+        cursorSize: shapeType === 'cursor' ? 34 : undefined,
         cursorClickDuration: shapeType === 'cursor' ? 0.35 : undefined,
         cursorClickScale: shapeType === 'cursor' ? 0.8 : undefined,
         cursorPathMode: shapeType === 'cursor' ? 'customPath' : undefined,
@@ -1289,8 +1345,24 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         graphShowDots: shapeType === 'graph' ? true : undefined,
         graphDotSize: shapeType === 'graph' ? 4.5 : undefined,
         graphBarSpacing: shapeType === 'graph' ? 10 : undefined,
-        x: centerX + offset - Math.round(40 * us),
-        y: centerY + offset - Math.round(40 * us),
+        // Particle defaults
+        particleMode: shapeType === 'particles' ? 'confetti' : undefined,
+        particleShape: shapeType === 'particles' ? 'mixed' : undefined,
+        particleCount: shapeType === 'particles' ? 90 : undefined,
+        particleColors: shapeType === 'particles' ? ['#a78bfa', '#f472b6', '#38bdf8', '#fbbf24', '#34d399'] : undefined,
+        particleSize: shapeType === 'particles' ? 9 : undefined,
+        particleSizeVariance: shapeType === 'particles' ? 0.5 : undefined,
+        particleSpeed: shapeType === 'particles' ? 1 : undefined,
+        particleGravity: shapeType === 'particles' ? 1 : undefined,
+        particleSpread: shapeType === 'particles' ? 70 : undefined,
+        particleLifetime: shapeType === 'particles' ? 2.4 : undefined,
+        particleLoop: shapeType === 'particles' ? true : undefined,
+        particleInterval: shapeType === 'particles' ? 2.5 : undefined,
+        particleSpin: shapeType === 'particles' ? true : undefined,
+        particleFade: shapeType === 'particles' ? true : undefined,
+        particleSeed: shapeType === 'particles' ? Math.round(Math.random() * 1000) : undefined,
+        x: centerX + offset,
+        y: centerY + offset,
         scaleX: 1,
         scaleY: 1,
         rotation: 0,
@@ -1377,9 +1449,10 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         },
       };
 
-      setLayers((prev) => [newLayer, ...prev]);
-      setSelectedLayerId(newLayer.id);
-      setSelectedLayerIdsState([newLayer.id]);
+      const scaled = us === 1 ? newLayer : { ...scaleLayerToResolution(newLayer, us, us), x: newLayer.x, y: newLayer.y };
+      setLayers((prev) => [scaled, ...prev]);
+      setSelectedLayerId(scaled.id);
+      setSelectedLayerIdsState([scaled.id]);
     },
     [layers.length, pushUndo]
   );
@@ -1796,6 +1869,162 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     },
     [pushUndo]
   );
+
+  // ---- One-click motion presets (writes editable keyframes) ----
+  const applyMotionPreset = useCallback(
+    (
+      layerIds: string[],
+      presetId: string,
+      opts: { duration?: number; placement?: 'auto' | 'playhead'; stagger?: number } = {}
+    ) => {
+      const preset = MOTION_PRESETS.find((p) => p.id === presetId);
+      if (!preset || layerIds.length === 0) return;
+      pushUndo(true);
+      const dur = opts.duration ?? preset.defaultDuration;
+      const placement = opts.placement ?? 'auto';
+      const stagger = opts.stagger ?? 0;
+      const compDur = durationRef.current;
+      const t = currentTimeRef.current;
+      // Preserve stack order for staggering (top of stack animates first)
+      const ordered = layersRef.current.filter((l) => layerIds.includes(l.id) && l.type !== 'audio');
+      const orderMap = new Map(ordered.map((l, i) => [l.id, i]));
+      setLayers((prev) =>
+        prev.map((l) => {
+          const idx = orderMap.get(l.id);
+          if (idx === undefined) return l;
+          let start = t;
+          if (placement === 'auto') {
+            if (preset.category === 'in') start = l.startTime ?? 0;
+            else if (preset.category === 'out') start = (l.endTime ?? compDur) - dur;
+          }
+          start += preset.category === 'out' ? -stagger * (ordered.length - 1 - idx) : stagger * idx;
+          return applyPresetToLayer(l, preset, { start, duration: dur, compDuration: compDur });
+        })
+      );
+    },
+    [pushUndo]
+  );
+
+  const setKeyframeEasing = useCallback(
+    (layerId: string, prop: AnimatableProp, index: number, easing: EasingType | undefined) => {
+      pushUndo(true);
+      setLayers((prev) =>
+        prev.map((l) => {
+          if (l.id !== layerId) return l;
+          const list = [...(l.keyframes?.[prop] || [])];
+          if (!list[index]) return l;
+          const next = { ...list[index] };
+          if (easing) next.easing = easing;
+          else delete next.easing;
+          list[index] = next;
+          return { ...l, keyframes: { ...l.keyframes, [prop]: list } };
+        })
+      );
+    },
+    [pushUndo]
+  );
+
+  // ---- Clipboard, multi-duplicate, nudge, lock & frame stepping ----
+  const clipboardRef = useRef<Layer[]>([]);
+  const [hasClipboard, setHasClipboard] = useState<boolean>(false);
+
+  /** Deep-clones layers with fresh ids, remapping parent/group links inside the cloned set. */
+  const cloneLayersWithNewIds = useCallback((source: Layer[], offset: number): Layer[] => {
+    const idMap = new Map<string, string>();
+    source.forEach((l) => idMap.set(l.id, uid(l.type)));
+    return source.map((l) => {
+      const clone: Layer = JSON.parse(JSON.stringify(l));
+      clone.id = idMap.get(l.id)!;
+      if (clone.parentId && idMap.has(clone.parentId)) clone.parentId = idMap.get(clone.parentId)!;
+      if (clone.groupId && idMap.has(clone.groupId)) clone.groupId = idMap.get(clone.groupId)!;
+      if (offset && clone.type !== 'audio' && !(clone.parentId && idMap.has(l.parentId || ''))) {
+        clone.x = (clone.x ?? 0) + offset;
+        clone.y = (clone.y ?? 0) + offset;
+        clone.keyframes?.x?.forEach((k) => (k.value += offset));
+        clone.keyframes?.y?.forEach((k) => (k.value += offset));
+      }
+      return clone;
+    });
+  }, []);
+
+  const getSelectionInStackOrder = useCallback((): Layer[] => {
+    const ids = new Set(selectedLayerIdsRef.current.length > 0
+      ? selectedLayerIdsRef.current
+      : selectedLayerIdRef.current ? [selectedLayerIdRef.current] : []);
+    return layersRef.current.filter((l) => ids.has(l.id));
+  }, []);
+
+  const duplicateSelectedLayers = useCallback(() => {
+    const sel = getSelectionInStackOrder();
+    if (sel.length === 0) return;
+    pushUndo(true);
+    const clones = cloneLayersWithNewIds(sel, 20).map((c, i) => ({ ...c, name: `${sel[i].name} Copy` }));
+    setLayers((prev) => [...clones, ...prev]);
+    setSelectedLayerIdsState(clones.map((c) => c.id));
+    setSelectedLayerId(clones[0].id);
+    setSelectedKeyframe(null);
+  }, [cloneLayersWithNewIds, getSelectionInStackOrder, pushUndo]);
+
+  const copySelectedLayers = useCallback((): number => {
+    const sel = getSelectionInStackOrder();
+    if (sel.length === 0) return 0;
+    clipboardRef.current = JSON.parse(JSON.stringify(sel));
+    setHasClipboard(true);
+    return sel.length;
+  }, [getSelectionInStackOrder]);
+
+  const pasteLayers = useCallback((): number => {
+    if (clipboardRef.current.length === 0) return 0;
+    pushUndo(true);
+    const clones = cloneLayersWithNewIds(clipboardRef.current, 24);
+    // Keep pasted copies cascading if pasted repeatedly
+    clipboardRef.current = JSON.parse(JSON.stringify(clones));
+    setLayers((prev) => [...clones, ...prev]);
+    setSelectedLayerIdsState(clones.map((c) => c.id));
+    setSelectedLayerId(clones[0].id);
+    setSelectedKeyframe(null);
+    return clones.length;
+  }, [cloneLayersWithNewIds, pushUndo]);
+
+  const nudgeSelectedLayers = useCallback((dx: number, dy: number) => {
+    const sel = getSelectionInStackOrder().filter((l) => !l.locked && l.type !== 'audio');
+    if (sel.length === 0) return;
+    pushUndo(false);
+    const ids = new Set(sel.map((l) => l.id));
+    const t = currentTimeRef.current;
+    setLayers((prev) =>
+      prev.map((l) => {
+        if (!ids.has(l.id)) return l;
+        let updated = l;
+        (['x', 'y'] as const).forEach((prop) => {
+          const delta = prop === 'x' ? dx : dy;
+          if (!delta) return;
+          const kfs = updated.keyframes?.[prop] || [];
+          const value = getInterpolatedValue(updated, prop, t) + delta;
+          if (kfs.length > 0 || isAutoKeyframe) {
+            updated = setOrUpdateKeyframe(updated, prop, t, value);
+          } else {
+            updated = { ...updated, [prop]: value };
+          }
+        });
+        return updated;
+      })
+    );
+  }, [getSelectionInStackOrder, isAutoKeyframe, pushUndo]);
+
+  const toggleLayerLock = useCallback((id: string) => {
+    pushUndo(true);
+    setLayers((prev) => prev.map((l) => (l.id === id ? { ...l, locked: !l.locked } : l)));
+  }, [pushUndo]);
+
+  const stepFrame = useCallback((direction: 1 | -1) => {
+    const fps = exportFpsRef.current || 30;
+    const next = Math.max(0, Math.min(durationRef.current, currentTimeRef.current + direction / fps));
+    setIsPlaying(false);
+    triggeredAudioLayersRef.current.clear();
+    currentTimeRef.current = next;
+    setCurrentTimeState(next);
+  }, []);
 
   const reorderLayer = useCallback(
     (id: string, direction: 'up' | 'down') => {
@@ -2602,7 +2831,8 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       setLayers((prev) =>
         prev.map((layer) => {
           if (layer.id !== layerId) return layer;
-          const tr = getLayerTransformAtTime(layer, currentTime);
+          // Use raw keyframed values (not fade/scale/slide/wiggle modulated) so transitions never get baked in
+          const tr = getBaseTransformAtTime(layer, currentTime);
           let updated = layer;
           (['x', 'y', 'scaleX', 'scaleY', 'rotation', 'opacity'] as const).forEach(
             (p) => {
@@ -2748,23 +2978,24 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       setLayers((prev) =>
         prev.map((l) => {
           if (l.id !== layerId) return l;
-          const cur = getLayerTransformAtTime(l, currentTime);
+          const cur = getBaseTransformAtTime(l, currentTime);
+          // Bake the current value of every other animated property before clearing its track
+          const baked: Record<string, number> = {};
+          (Object.keys(l.keyframes || {}) as AnimatableProp[]).forEach((prop) => {
+            if ((l.keyframes[prop]?.length ?? 0) > 0) {
+              baked[prop] = getInterpolatedValue(l, prop, currentTime);
+            }
+          });
           return {
             ...l,
+            ...(baked as Partial<Layer>),
             x: Math.round(cur.x),
             y: Math.round(cur.y),
             scaleX: Math.round(cur.scaleX * 100) / 100,
             scaleY: Math.round(cur.scaleY * 100) / 100,
             rotation: Math.round(cur.rotation),
             opacity: Math.round(cur.opacity * 100) / 100,
-            keyframes: {
-              x: [],
-              y: [],
-              scaleX: [],
-              scaleY: [],
-              rotation: [],
-              opacity: [],
-            },
+            keyframes: {},
           };
         })
       );
@@ -2841,20 +3072,32 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     [pushUndo]
   );
 
+  // Becomes true once saved compositions have been restored from localStorage.
+  // Until then the sync effect below must NOT write, or it would overwrite the user's
+  // saved project with the empty default composition on every page load.
+  const [isHydrated, setIsHydrated] = useState<boolean>(false);
+
   // Sync layers & settings to active composition
   useEffect(() => {
+    if (!isHydrated) return;
     const activeId = activeCompIdRef.current;
+    // Never persist a composition list that doesn't contain the active composition —
+    // that state is inconsistent (e.g. mid hot-reload) and writing it would delete the user's work.
+    if (!compositionsRef.current.some((c) => c.id === activeId)) return;
     const updated = compositionsRef.current.map((c) =>
       c.id === activeId ? { ...c, layers, duration, canvasBg } : c
     );
     compositionsRef.current = updated;
+    // Keep React state in sync so the per-render `compositionsRef.current = compositions`
+    // assignment can't roll the ref back to stale layers.
+    setCompositions(updated);
     if (typeof window !== 'undefined') {
       try {
         localStorage.setItem('motionfx_scene_layers', JSON.stringify(layers));
         localStorage.setItem('motionfx_compositions', JSON.stringify(updated));
       } catch { }
     }
-  }, [layers, duration, canvasBg]);
+  }, [layers, duration, canvasBg, isHydrated]);
 
   const switchComposition = useCallback(
     (targetId: string) => {
@@ -3007,17 +3250,24 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
 
       if (openInNewComp) {
         const currentActiveId = activeCompIdRef.current;
-        const currentComps = compositionsRef.current;
+        const tmplVersion = tmpl.version ?? 1;
 
-        // Check if a composition for this template already exists
-        const existingComp = currentComps.find(
-          (c) => c.templateId === templateId || c.name === tmpl.name
+        // Reuse an existing composition only if it was made from this exact template version
+        const existingComp = compositionsRef.current.find(
+          (c) => c.templateId === tmpl.id && (c.templateVersion ?? 1) === tmplVersion
         );
 
         if (existingComp) {
           switchComposition(existingComp.id);
           return;
         }
+
+        // Older saved copies of this template are kept (in case they were edited) but renamed
+        const currentComps = compositionsRef.current.map((c) =>
+          c.templateId === tmpl.id && !c.name.endsWith('(previous)')
+            ? { ...c, name: `${c.name} (previous)` }
+            : c
+        );
 
         // Save current active composition state first
         const updatedComps = currentComps.map((c) =>
@@ -3030,6 +3280,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
           id: uid('comp_tmpl'),
           name: tmpl.name,
           templateId: tmpl.id,
+          templateVersion: tmplVersion,
           layers: newLayers,
           duration: tmpl.duration,
           canvasBg: tmpl.canvasBg,
@@ -3130,17 +3381,22 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       let sumY = 0;
       let count = 0;
 
+      const idMap = new Map<string, string>();
+      rawLayers.forEach((l) => idMap.set(l.id, uid(l.type || 'tmpl_layer')));
       const scaledClones: Layer[] = rawLayers.map((l) => {
         let clone: Layer = JSON.parse(JSON.stringify(l));
-        clone.id = uid(clone.type || 'tmpl_layer');
+        clone.id = idMap.get(l.id)!;
+        if (clone.parentId && idMap.has(clone.parentId)) clone.parentId = idMap.get(clone.parentId)!;
         if (curRes.width !== 800 || curRes.height !== 450) {
           clone = scaleLayerToResolution(clone, sx, sy, baseRes, curRes);
         }
-        const firstX = clone.keyframes.x?.[0]?.value ?? clone.x ?? 400;
-        const firstY = clone.keyframes.y?.[0]?.value ?? clone.y ?? 225;
-        sumX += firstX;
-        sumY += firstY;
-        count++;
+        if (!clone.parentId) {
+          const firstX = clone.keyframes.x?.[0]?.value ?? clone.x ?? 400;
+          const firstY = clone.keyframes.y?.[0]?.value ?? clone.y ?? 225;
+          sumX += firstX;
+          sumY += firstY;
+          count++;
+        }
         return clone;
       });
 
@@ -3174,6 +3430,8 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       };
 
       const memberLayers = scaledClones.map((l) => {
+        // Layers parented inside the template keep their local offsets and parent
+        if (l.parentId) return { ...l, groupId };
         const adjustedKeyframes = { ...l.keyframes };
         if (adjustedKeyframes.x) {
           adjustedKeyframes.x = adjustedKeyframes.x.map((k) => ({
@@ -3190,6 +3448,8 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
 
         return {
           ...l,
+          ...(typeof l.x === 'number' ? { x: Math.round(l.x - avgX) } : {}),
+          ...(typeof l.y === 'number' ? { y: Math.round(l.y - avgY) } : {}),
           parentId: groupId,
           groupId: groupId,
           keyframes: adjustedKeyframes,
@@ -3724,6 +3984,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     setSelectedKeyframe(null);
     setCurrentTimeState(0);
     localStorage.setItem('motionfx_scene_layers', JSON.stringify(initialLayers));
+    setIsHydrated(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -3738,6 +3999,15 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     <MotionContext.Provider
       value={{
         layers,
+        duplicateSelectedLayers,
+        copySelectedLayers,
+        pasteLayers,
+        hasClipboard,
+        nudgeSelectedLayers,
+        toggleLayerLock,
+        stepFrame,
+        applyMotionPreset,
+        setKeyframeEasing,
         selectedLayerId,
         editingTextLayerId,
         setEditingTextLayerId,

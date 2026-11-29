@@ -8,6 +8,7 @@ import { renderPathDrawShape } from './pathDraw';
 import { renderButtonShape } from './button';
 import { renderCursorShape } from './cursor';
 import { renderGraphShape } from './graph';
+import { renderParticlesShape } from './particles';
 import { resolveColorOrGradient } from './gradients';
 
 /**
@@ -201,6 +202,10 @@ export function renderShapeLayer(
     ctx.scale(sx, sy);
     renderGraphShape(ctx, layer, time);
     ctx.restore();
+    return;
+  }
+  if (shape === 'particles') {
+    renderParticlesShape(ctx, layer, time, tr);
     return;
   }
 

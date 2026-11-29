@@ -3,7 +3,8 @@
 import React from 'react';
 import { Wand2, Diamond, Play, Zap } from 'lucide-react';
 import { useMotion } from '@/context/MotionContext';
-import { TextEffect } from '@/types/motion';
+import { TextEffect, TextAlign } from '@/types/motion';
+import { SliderRow, ToggleRow, Segmented, SubLabel } from './ui';
 import { GoogleFontPicker } from '@/components/common/GoogleFontPicker';
 import { ColorPickerWithAlpha } from './ColorPickerWithAlpha';
 import { getInterpolatedValue, hasKeyframeAtTime } from '@/modules/keyframes/evaluator';
@@ -24,7 +25,7 @@ export function TextEffectSection() {
   const hasKf = hasKeyframeAtTime(selectedLayer, 'textProgress', currentTime);
 
   return (
-    <div className="bg-[#1a1a1e] p-2.5 rounded border border-[#28282e] space-y-2.5">
+    <div className="mfx-panel p-2.5 rounded-lg space-y-2.5">
       <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
         <Wand2 className="w-3 h-3 text-purple-400" />
         Kinetic Text & Effects
@@ -33,11 +34,12 @@ export function TextEffectSection() {
       {/* Text String */}
       <div>
         <label className="text-[11px] text-zinc-400 block mb-1">Text Content</label>
-        <input
-          type="text"
+        <textarea
           value={selectedLayer.text || ''}
+          rows={Math.min(5, Math.max(2, (selectedLayer.text || '').split('\n').length))}
           onChange={(e) => updateLayer(selectedLayer.id, { text: e.target.value })}
-          className="w-full bg-[#121214] border border-[#2c2c32] focus:border-purple-500 rounded px-2 py-1 text-xs font-sans text-white outline-none"
+          placeholder="Type text — press Enter for a new line"
+          className="w-full bg-[#121214] border border-[#2c2c32] focus:border-purple-500 rounded px-2 py-1 text-xs font-sans text-white outline-none resize-y"
         />
       </div>
 
@@ -133,6 +135,74 @@ export function TextEffectSection() {
         />
       </div>
 
+      {/* Typography & Layout */}
+      <div className="mfx-subcard space-y-2">
+        <SubLabel>Typography & Layout</SubLabel>
+        <Segmented<TextAlign>
+          label="Alignment"
+          value={selectedLayer.textAlign || 'center'}
+          options={[
+            { value: 'left', label: 'Left' },
+            { value: 'center', label: 'Center' },
+            { value: 'right', label: 'Right' },
+          ]}
+          onChange={(v) => updateLayer(selectedLayer.id, { textAlign: v })}
+        />
+        <SliderRow
+          label="Letter Spacing"
+          value={selectedLayer.letterSpacing ?? 0}
+          min={-10}
+          max={60}
+          step={0.5}
+          unit="px"
+          onChange={(v) => updateLayer(selectedLayer.id, { letterSpacing: v })}
+        />
+        <SliderRow
+          label="Line Height"
+          value={selectedLayer.lineHeight ?? 1.25}
+          min={0.7}
+          max={3}
+          step={0.05}
+          unit="×"
+          onChange={(v) => updateLayer(selectedLayer.id, { lineHeight: v })}
+        />
+        <ToggleRow
+          label="ALL CAPS"
+          checked={Boolean(selectedLayer.textUppercase)}
+          onChange={(v) => updateLayer(selectedLayer.id, { textUppercase: v })}
+        />
+      </div>
+
+      {/* Text Shadow */}
+      <div className="mfx-subcard space-y-2">
+        <ToggleRow
+          label="Text Shadow"
+          checked={Boolean(selectedLayer.textShadowColor)}
+          onChange={(v) =>
+            updateLayer(
+              selectedLayer.id,
+              v
+                ? { textShadowColor: 'rgba(0,0,0,0.55)', textShadowBlur: selectedLayer.textShadowBlur ?? 12, textShadowOffsetY: selectedLayer.textShadowOffsetY ?? 4 }
+                : { textShadowColor: undefined }
+            )
+          }
+        />
+        {selectedLayer.textShadowColor && (
+          <>
+            <ColorPickerWithAlpha
+              label="Shadow Color"
+              color={selectedLayer.textShadowColor}
+              onChange={(c) => updateLayer(selectedLayer.id, { textShadowColor: c })}
+            />
+            <SliderRow label="Blur" value={selectedLayer.textShadowBlur ?? 12} min={0} max={60} unit="px" onChange={(v) => updateLayer(selectedLayer.id, { textShadowBlur: v })} />
+            <div className="grid grid-cols-2 gap-2">
+              <SliderRow label="Offset X" value={selectedLayer.textShadowOffsetX ?? 0} min={-40} max={40} unit="px" onChange={(v) => updateLayer(selectedLayer.id, { textShadowOffsetX: v })} />
+              <SliderRow label="Offset Y" value={selectedLayer.textShadowOffsetY ?? 4} min={-40} max={40} unit="px" onChange={(v) => updateLayer(selectedLayer.id, { textShadowOffsetY: v })} />
+            </div>
+          </>
+        )}
+      </div>
+
       {/* Kinetic Text Effect Dropdown */}
       <div>
         <label className="text-[11px] text-zinc-400 block mb-1">Kinetic Motion Effect</label>
@@ -149,8 +219,82 @@ export function TextEffectSection() {
           <option value="wave">Sine Wave Per-Character Dance</option>
           <option value="cascade">Letter Pop Cascade (Overshoot)</option>
           <option value="neonPulse">Glowing Neon Pulsar</option>
+          <option value="fadeUp">Fade Up (Per-Letter Rise)</option>
+          <option value="tracking">Tracking In (Letters Converge)</option>
+          <option value="flicker">Neon Flicker Ignition</option>
+          <option value="scaleIn">Elastic Scale In</option>
+          <option value="counter">Number Counter (Count Up)</option>
         </select>
       </div>
+
+      {selectedLayer.textEffect === 'counter' && (
+        <div className="mfx-subcard space-y-2">
+          <SubLabel>Counter</SubLabel>
+          <div className="grid grid-cols-2 gap-2">
+            {(
+              [
+                ['counterFrom', 'From', 0],
+                ['counterTo', 'To', 100],
+              ] as const
+            ).map(([key, label, def]) => (
+              <label key={key} className="text-[11px] text-zinc-400">
+                {label}
+                <input
+                  type="number"
+                  value={selectedLayer[key] ?? def}
+                  onChange={(e) => {
+                    const v = parseFloat(e.target.value);
+                    if (Number.isFinite(v)) updateLayer(selectedLayer.id, { [key]: v });
+                  }}
+                  className="mfx-input w-full mt-1 font-mono"
+                />
+              </label>
+            ))}
+            {(
+              [
+                ['counterPrefix', 'Prefix', '$'],
+                ['counterSuffix', 'Suffix', '%'],
+              ] as const
+            ).map(([key, label, ph]) => (
+              <label key={key} className="text-[11px] text-zinc-400">
+                {label}
+                <input
+                  type="text"
+                  value={selectedLayer[key] ?? ''}
+                  placeholder={ph}
+                  onChange={(e) => updateLayer(selectedLayer.id, { [key]: e.target.value })}
+                  className="mfx-input w-full mt-1"
+                />
+              </label>
+            ))}
+          </div>
+          <SliderRow
+            label="Decimals"
+            value={selectedLayer.counterDecimals ?? 0}
+            min={0}
+            max={4}
+            onChange={(v) => updateLayer(selectedLayer.id, { counterDecimals: Math.round(v) })}
+          />
+          <ToggleRow
+            label="Thousands separator (1,000)"
+            checked={Boolean(selectedLayer.counterSeparator)}
+            onChange={(v) => updateLayer(selectedLayer.id, { counterSeparator: v })}
+          />
+          <div className="text-[10px] text-zinc-500">Animate with Speed below, or keyframe Animation Progress.</div>
+        </div>
+      )}
+
+      {['cascade', 'fadeUp', 'flicker', 'scaleIn'].includes(selectedLayer.textEffect || '') && (
+        <SliderRow
+          label="Letter Stagger"
+          value={selectedLayer.textStagger ?? 0.7}
+          min={0.05}
+          max={1.5}
+          step={0.05}
+          hint="How spread out the per-letter timing is (low = all letters together)"
+          onChange={(v) => updateLayer(selectedLayer.id, { textStagger: v })}
+        />
+      )}
 
       {/* Morph Target Phrase */}
       {selectedLayer.textEffect === 'morph' && (

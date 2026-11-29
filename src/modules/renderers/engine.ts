@@ -1,7 +1,7 @@
-import { Layer } from '@/types/motion';
-import { getLayerTransformAtTime, getLayerWorldTransformAtTime } from '../keyframes/evaluator';
+import { Layer, TransformState } from '@/types/motion';
+import { getLayerWorldTransformAtTime } from '../keyframes/evaluator';
 import { renderShapeLayer } from './shapes';
-import { renderTextLayer } from './text';
+import { renderTextLayer, getTextLines } from './text';
 import { renderImageLayer } from './media';
 import { getBranchEndpoints } from './branching';
 import { applyLayerFilter } from './filters';
@@ -29,11 +29,20 @@ export function getLayerDimensions(
   }
   if (layer.type === 'text') {
     const fontSize = layer.fontSize || 48;
+    ctx.save();
     ctx.font = buildCanvasFontString(layer.fontFamily, fontSize, layer.fontWeight, layer.fontStyle);
-    const metrics = ctx.measureText(layer.text || 'TEXT');
+    const spacing = layer.letterSpacing ?? 0;
+    const lines = getTextLines(layer);
+    let maxW = 0;
+    lines.forEach((ln) => {
+      const w = ctx.measureText(ln).width + Math.max(0, ln.length - 1) * spacing;
+      if (w > maxW) maxW = w;
+    });
+    ctx.restore();
+    const lh = fontSize * (layer.lineHeight ?? 1.25);
     return {
-      width: Math.max(80, metrics.width),
-      height: fontSize * 1.25,
+      width: Math.max(80, maxW),
+      height: Math.max(fontSize * 1.25, lh * lines.length),
     };
   }
   if (layer.shapeType === 'line') {
@@ -164,51 +173,13 @@ export function renderSceneAtTime(
     const tr = getLayerWorldTransformAtTime(layer, layers, time);
     if (tr.opacity <= 0.001) continue;
 
-    ctx.save();
-    ctx.translate(tr.x, tr.y);
-    ctx.rotate((tr.rotation * Math.PI) / 180);
-    ctx.globalAlpha = tr.opacity;
-
-    const hasFilters = Boolean(
-      (layer.filters && layer.filters.some((f) => f.enabled !== false && f.type !== 'none')) ||
-      (layer.filterType && layer.filterType !== 'none')
-    );
-
-    if (hasFilters) {
-      applyLayerFilter(ctx, layer, time, (fCtx) => {
-        if (layer.type === 'shape') {
-          renderShapeLayer(fCtx, layer, time, options.onImageLoad, tr);
-        } else if (layer.type === 'text') {
-          if (options.editingTextLayerId && options.editingTextLayerId === layer.id) {
-            return;
-          }
-          fCtx.save();
-          fCtx.scale(tr.scaleX, tr.scaleY);
-          renderTextLayer(fCtx, layer, time, totalDuration, tr);
-          fCtx.restore();
-        } else if (layer.type === 'image') {
-          renderImageLayer(fCtx, layer, time, options.onImageLoad, tr);
-        }
-      });
-    } else {
-      if (layer.type === 'shape') {
-        renderShapeLayer(ctx, layer, time, options.onImageLoad, tr);
-      } else if (layer.type === 'text') {
-        if (options.editingTextLayerId && options.editingTextLayerId === layer.id) {
-          // Skip canvas text rendering during inline editing to allow native HTML input with blinking caret
-          ctx.restore();
-          continue;
-        }
-        ctx.save();
-        ctx.scale(tr.scaleX, tr.scaleY);
-        renderTextLayer(ctx, layer, time, totalDuration, tr);
-        ctx.restore();
-      } else if (layer.type === 'image') {
-        renderImageLayer(ctx, layer, time, options.onImageLoad, tr);
-      }
+    // Skip canvas text rendering during inline editing to allow native HTML input with blinking caret
+    if (layer.type === 'text' && options.editingTextLayerId && options.editingTextLayerId === layer.id) {
+      continue;
     }
 
-    ctx.restore();
+    drawEchoTrail(ctx, layer, layers, time, totalDuration, options.onImageLoad);
+    drawLayerWithTransform(ctx, layer, time, totalDuration, tr, options.onImageLoad);
   }
 
   // 4. Draw Selection Gizmo Outline if a layer is selected and gizmos are visible
@@ -417,10 +388,77 @@ export function renderSingleLayerToCanvas(
   const tr = getLayerWorldTransformAtTime(layer, allLayers, time);
   if (tr.opacity <= 0.001) return;
 
+  drawEchoTrail(ctx, layer, allLayers, time, totalDuration, onImageLoad);
+  drawLayerWithTransform(ctx, layer, time, totalDuration, tr, onImageLoad);
+}
+
+/**
+ * Motion trail: draws fading copies of the layer as it looked a few moments earlier.
+ */
+function drawEchoTrail(
+  ctx: CanvasRenderingContext2D,
+  layer: Layer,
+  allLayers: Layer[],
+  time: number,
+  totalDuration: number,
+  onImageLoad?: () => void
+) {
+  if (!layer.echoEnabled) return;
+  const count = Math.max(1, Math.min(12, Math.round(layer.echoCount ?? 4)));
+  const delay = Math.max(0.005, layer.echoDelay ?? 0.06);
+  const falloff = Math.max(0.05, Math.min(0.98, layer.echoFalloff ?? 0.6));
+  const start = layer.startTime ?? 0;
+  for (let i = count; i >= 1; i--) {
+    const tt = time - i * delay;
+    if (tt < start) continue;
+    const trE = getLayerWorldTransformAtTime(layer, allLayers, tt);
+    if (trE.opacity <= 0.001) continue;
+    drawLayerWithTransform(ctx, layer, tt, totalDuration, trE, onImageLoad, Math.pow(falloff, i));
+  }
+}
+
+/**
+ * Draws a layer's content (shape / text / image) at the origin of the current context.
+ */
+function drawLayerBody(
+  ctx: CanvasRenderingContext2D,
+  layer: Layer,
+  time: number,
+  totalDuration: number,
+  tr: TransformState,
+  onImageLoad?: () => void
+) {
+  if (layer.type === 'shape') {
+    renderShapeLayer(ctx, layer, time, onImageLoad, tr);
+  } else if (layer.type === 'text') {
+    ctx.save();
+    ctx.scale(tr.scaleX, tr.scaleY);
+    renderTextLayer(ctx, layer, time, totalDuration, tr);
+    ctx.restore();
+  } else if (layer.type === 'image') {
+    renderImageLayer(ctx, layer, time, onImageLoad, tr);
+  }
+}
+
+/**
+ * Applies world transform, blend mode, opacity and the FX filter stack, then draws the layer.
+ */
+function drawLayerWithTransform(
+  ctx: CanvasRenderingContext2D,
+  layer: Layer,
+  time: number,
+  totalDuration: number,
+  tr: TransformState,
+  onImageLoad?: () => void,
+  alphaMultiplier = 1
+) {
   ctx.save();
   ctx.translate(tr.x, tr.y);
   ctx.rotate((tr.rotation * Math.PI) / 180);
-  ctx.globalAlpha = tr.opacity;
+  ctx.globalAlpha = tr.opacity * alphaMultiplier;
+  if (layer.blendMode && layer.blendMode !== 'source-over') {
+    ctx.globalCompositeOperation = layer.blendMode;
+  }
 
   const hasFilters = Boolean(
     (layer.filters && layer.filters.some((f) => f.enabled !== false && f.type !== 'none')) ||
@@ -428,29 +466,20 @@ export function renderSingleLayerToCanvas(
   );
 
   if (hasFilters) {
-    applyLayerFilter(ctx, layer, time, (fCtx) => {
-      if (layer.type === 'shape') {
-        renderShapeLayer(fCtx, layer, time, onImageLoad, tr);
-      } else if (layer.type === 'text') {
-        fCtx.save();
-        fCtx.scale(tr.scaleX, tr.scaleY);
-        renderTextLayer(fCtx, layer, time, totalDuration, tr);
-        fCtx.restore();
-      } else if (layer.type === 'image') {
-        renderImageLayer(fCtx, layer, time, onImageLoad, tr);
-      }
-    });
+    const dims = getLayerDimensions(ctx, layer);
+    const bounds = {
+      width: dims.width * Math.max(0.01, Math.abs(tr.scaleX)) + 40,
+      height: dims.height * Math.max(0.01, Math.abs(tr.scaleY)) + 40,
+    };
+    applyLayerFilter(
+      ctx,
+      layer,
+      time,
+      (fCtx) => drawLayerBody(fCtx, layer, time, totalDuration, tr, onImageLoad),
+      bounds
+    );
   } else {
-    if (layer.type === 'shape') {
-      renderShapeLayer(ctx, layer, time, onImageLoad, tr);
-    } else if (layer.type === 'text') {
-      ctx.save();
-      ctx.scale(tr.scaleX, tr.scaleY);
-      renderTextLayer(ctx, layer, time, totalDuration, tr);
-      ctx.restore();
-    } else if (layer.type === 'image') {
-      renderImageLayer(ctx, layer, time, onImageLoad, tr);
-    }
+    drawLayerBody(ctx, layer, time, totalDuration, tr, onImageLoad);
   }
 
   ctx.restore();

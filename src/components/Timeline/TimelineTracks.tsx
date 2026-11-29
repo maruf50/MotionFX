@@ -457,31 +457,7 @@ export function TimelineTracks() {
     [clearSelectedKeyframes, duration, pausePlay, selectMultipleKeyframes, setCurrentTime]
   );
 
-  // Keyboard shortcut: Delete or Backspace to delete selected keyframes
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const activeEl = document.activeElement;
-      const isInput =
-        activeEl &&
-        (activeEl.tagName === 'INPUT' ||
-          activeEl.tagName === 'TEXTAREA' ||
-          (activeEl as HTMLElement).isContentEditable);
-
-      if (isInput) return;
-
-      if (e.key === 'Delete' || e.key === 'Backspace') {
-        if (selectedKeyframes.length > 0 || selectedKeyframe) {
-          e.preventDefault();
-          deleteSelectedKeyframes();
-        }
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [deleteSelectedKeyframes, selectedKeyframe, selectedKeyframes.length]);
+  // Delete / Backspace for keyframes is handled centrally in Timeline/index.tsx (avoids double deletion)
 
   return (
     <div

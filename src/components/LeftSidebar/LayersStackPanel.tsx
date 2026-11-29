@@ -8,6 +8,8 @@ import {
   Trash2,
   Eye,
   EyeOff,
+  Lock,
+  LockOpen,
   Square,
   CheckSquare,
   Circle,
@@ -63,6 +65,7 @@ export function LayersStackPanel() {
     duplicateLayer,
     deleteLayer,
     toggleLayerVisibility,
+    toggleLayerLock,
     createGroup,
     addLayersToGroup,
     removeLayersFromGroup,
@@ -499,11 +502,12 @@ export function LayersStackPanel() {
                   isOverThis ? 'border-t-2 border-t-purple-400' : ''
                 } ${
                   isSelected
-                    ? 'bg-purple-950/40 border-purple-500/70 text-white shadow-sm shadow-purple-950/20'
+                    ? 'bg-violet-500/[0.12] border-violet-400/60 text-white shadow-sm shadow-violet-950/30'
                     : isGroup
-                    ? 'bg-[#1c1c22] border-[#292932] hover:border-zinc-600 text-zinc-200'
-                    : 'bg-[#1a1a1e] border-[#25252b] hover:bg-[#222227] text-zinc-300 hover:text-white'
-                }`}
+                    ? 'bg-[#1b1b21] border-[#292932] hover:border-zinc-600 text-zinc-200'
+                    : 'bg-[#18181c] border-[#232329] hover:bg-[#1f1f25] hover:border-[#30303a] text-zinc-300 hover:text-white'
+                } ${!layer.visible ? 'opacity-50' : ''}`}
+                style={layer.labelColor ? { boxShadow: `inset 3px 0 0 ${layer.labelColor}` } : undefined}
               >
                 <div className="flex items-center gap-1.5 min-w-0 pr-1">
                   <GripVertical className="w-3 h-3 text-zinc-600 group-hover:text-zinc-400 shrink-0 cursor-grab" />
@@ -647,6 +651,19 @@ export function LayersStackPanel() {
                   >
                     {kfCount}♦
                   </span>
+
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleLayerLock(layer.id);
+                    }}
+                    className={`text-xs p-1 cursor-pointer transition ${
+                      layer.locked ? 'text-amber-300' : 'text-zinc-600 opacity-0 group-hover:opacity-100 hover:text-white'
+                    }`}
+                    title={layer.locked ? 'Unlock Layer' : 'Lock Layer (prevents canvas selection & dragging)'}
+                  >
+                    {layer.locked ? <Lock className="w-3 h-3" /> : <LockOpen className="w-3 h-3" />}
+                  </button>
 
                   <button
                     onClick={(e) => {

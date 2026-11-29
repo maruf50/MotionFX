@@ -100,7 +100,7 @@ export function MultiSelectSection() {
       </div>
 
       {/* Grouping Options Card */}
-      <div className="bg-[#1a1a1e] p-3 rounded border border-[#28282e] space-y-2.5">
+      <div className="mfx-panel p-3 rounded-lg space-y-2.5">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
           <Folder className="w-3.5 h-3.5 text-purple-400" />
           <span>Group Management</span>
@@ -204,7 +204,7 @@ export function MultiSelectSection() {
       </div>
 
       {/* Merge Selected Layers Action */}
-      <div className="bg-[#1a1a1e] p-3 rounded border border-[#28282e] space-y-2">
+      <div className="mfx-panel p-3 rounded-lg space-y-2">
         <div className="text-[11px] font-semibold text-zinc-300 flex items-center justify-between">
           <span className="flex items-center gap-1.5">
             <Blend className="w-3.5 h-3.5 text-purple-400" />
@@ -226,7 +226,7 @@ export function MultiSelectSection() {
       </div>
 
       {/* Batch Delete */}
-      <div className="bg-[#1a1a1e] p-3 rounded border border-[#28282e]">
+      <div className="mfx-panel p-3 rounded-lg">
         <button
           type="button"
           onClick={() => deleteLayersBatch(selectedLayerIds)}

@@ -134,7 +134,7 @@ export function renderPathDrawShape(
   const animStyle = layer.pathAnimStyle || 'writeOn';
   const text = layer.pathDrawText || '';
   const textAnim = layer.pathDrawTextAnimation || 'reveal';
-  const fontSize = Math.max(10, layer.pathDrawTextFontSize ?? 13);
+  const fontSize = Math.max(10, layer.pathDrawTextFontSize ?? 18);
   const textColor = layer.pathDrawTextColor || '#ffffff';
 
   // Keyframeable progress (0-100) or automatic time-based progress

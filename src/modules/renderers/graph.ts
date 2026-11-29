@@ -2,6 +2,10 @@ import { Layer, GraphDataItem } from '@/types/motion';
 import { getInterpolatedValue } from '../keyframes/evaluator';
 import { resolveColorOrGradient } from './gradients';
 
+// Font scale for the graph currently being rendered (renderers are synchronous)
+let FS = 1;
+const px = (n: number) => Math.max(7, Math.round(n * FS));
+
 const DEFAULT_PALETTE = ['#6366f1', '#8b5cf6', '#ec4899', '#3b82f6', '#10b981', '#f59e0b', '#06b6d4'];
 
 /**
@@ -15,6 +19,8 @@ export function renderGraphShape(
 ) {
   const w = Math.max(40, layer.width || 320);
   const h = Math.max(40, layer.height || 220);
+  // Text scales with the chart's size (and an optional user multiplier) so labels are never tiny
+  FS = Math.max(0.9, Math.min(w, h) / 190) * (layer.graphFontScale ?? 1);
 
   const rawProgress = getInterpolatedValue(layer, 'graphProgress', time);
   const progress = Math.max(0, Math.min(100, rawProgress)) / 100; // 0.0 to 1.0
@@ -256,7 +262,7 @@ function renderColumnGraph(
     if (showValues && progress > 0.15) {
       ctx.save();
       ctx.fillStyle = textColor;
-      ctx.font = '600 10px monospace';
+      ctx.font = `600 ${px(10)}px monospace`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
       const animVal = Math.round(d.value * progress);
@@ -268,7 +274,7 @@ function renderColumnGraph(
     if (showLabels) {
       ctx.save();
       ctx.fillStyle = textColor;
-      ctx.font = '500 10px sans-serif';
+      ctx.font = `500 ${px(10)}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
       ctx.fillText(d.label, x + colW / 2, bottom + 6);
@@ -316,7 +322,7 @@ function renderBarGraph(
     if (showValues && progress > 0.15) {
       ctx.save();
       ctx.fillStyle = textColor;
-      ctx.font = '600 10px monospace';
+      ctx.font = `600 ${px(10)}px monospace`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       const animVal = Math.round(d.value * progress);
@@ -328,7 +334,7 @@ function renderBarGraph(
     if (showLabels) {
       ctx.save();
       ctx.fillStyle = textColor;
-      ctx.font = '500 10px sans-serif';
+      ctx.font = `500 ${px(10)}px sans-serif`;
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
       ctx.fillText(d.label, left - 6, y + barH / 2);
@@ -472,7 +478,7 @@ function renderLineAreaGraph(
       ctx.save();
       ctx.globalAlpha = popAge;
       ctx.fillStyle = textColor;
-      ctx.font = '600 10px monospace';
+      ctx.font = `600 ${px(10)}px monospace`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
       ctx.fillText(`${pt.item.value}`, pt.x, pt.y - (dotSize + 3));
@@ -482,7 +488,7 @@ function renderLineAreaGraph(
     if (showLabels) {
       ctx.save();
       ctx.fillStyle = textColor;
-      ctx.font = '500 10px sans-serif';
+      ctx.font = `500 ${px(10)}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
       ctx.fillText(pt.item.label, pt.x, bottom + 6);
@@ -584,7 +590,7 @@ function renderComboGraph(
     if (showValues && progress > 0.2) {
       ctx.save();
       ctx.fillStyle = lineColor;
-      ctx.font = '600 9px monospace';
+      ctx.font = `600 ${px(9)}px monospace`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
       ctx.fillText(`${Math.round(pt.secVal * progress)}`, pt.x, pt.y - 6);
@@ -647,7 +653,7 @@ function renderPieGraph(
 
       ctx.save();
       ctx.fillStyle = '#ffffff';
-      ctx.font = '600 10px sans-serif';
+      ctx.font = `600 ${px(10)}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
@@ -669,11 +675,11 @@ function renderPieGraph(
   if (donutHole > 0.3 && progress > 0.3) {
     ctx.save();
     ctx.fillStyle = textColor;
-    ctx.font = '700 14px monospace';
+    ctx.font = `700 ${px(14)}px monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(`${Math.round(total * progress)}`, 0, -2);
-    ctx.font = '500 9px sans-serif';
+    ctx.font = `500 ${px(9)}px sans-serif`;
     ctx.fillStyle = '#71717a';
     ctx.fillText('TOTAL', 0, 11);
     ctx.restore();

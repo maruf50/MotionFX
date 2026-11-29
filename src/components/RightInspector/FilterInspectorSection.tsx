@@ -16,86 +16,189 @@ import {
   Eye,
   EyeOff,
   ChevronDown,
-  ChevronUp,
   ArrowUp,
   ArrowDown,
+  Copy,
   Layers,
+  SunMoon,
+  Grid3x3,
+  Columns2,
+  Coffee,
+  CircleSlash,
+  Rainbow,
+  Lightbulb,
+  CloudSun,
+  Sun,
+  MoveDownRight,
+  Square,
   LucideIcon,
 } from 'lucide-react';
 import { useMotion } from '@/context/MotionContext';
 import { LayerFilterItem, LayerFilterType } from '@/types/motion';
-import { uid } from '@/modules/keyframes/evaluator';
+import { uid, hasKeyframeAtTime, getInterpolatedValue } from '@/modules/keyframes/evaluator';
 import { ColorPickerWithAlpha } from './ColorPickerWithAlpha';
+import { InspectorSection, SliderRow, ToggleRow, Segmented } from './ui';
+
+type ParamKey = keyof LayerFilterItem;
+
+type ParamDef =
+  | { key: ParamKey; kind: 'range'; label: string; min: number; max: number; step?: number; unit?: string; def: number }
+  | { key: ParamKey; kind: 'color'; label: string; def: string }
+  | { key: ParamKey; kind: 'bool'; label: string; def: boolean }
+  | { key: ParamKey; kind: 'segment'; label: string; def: string; options: { value: string; label: string }[] };
 
 interface FilterMeta {
   type: LayerFilterType;
   label: string;
   Icon: LucideIcon;
   desc: string;
-  defaultParams: Partial<LayerFilterItem>;
+  group: 'Blur & Light' | 'Color' | 'Distort' | 'Stylize';
+  color: string;
+  params: ParamDef[];
 }
 
-const AVAILABLE_FILTERS: FilterMeta[] = [
+export const AVAILABLE_FILTERS: FilterMeta[] = [
   {
-    type: 'blur',
-    label: 'Blur',
-    Icon: Droplets,
-    desc: 'Optical defocus & soft blur',
-    defaultParams: { blurRadius: 20 },
+    type: 'blur', label: 'Blur', Icon: Droplets, desc: 'Optical defocus & soft blur', group: 'Blur & Light', color: '#38bdf8',
+    params: [{ key: 'blurRadius', kind: 'range', label: 'Radius', min: 1, max: 60, unit: 'px', def: 20 }],
   },
   {
-    type: 'glow',
-    label: 'Glow',
-    Icon: Sparkles,
-    desc: 'Luminescent aura & bloom',
-    defaultParams: { glowColor: '#a855f7', glowRadius: 24 },
+    type: 'glow', label: 'Glow', Icon: Sparkles, desc: 'Luminescent aura & bloom', group: 'Blur & Light', color: '#c084fc',
+    params: [
+      { key: 'glowColor', kind: 'color', label: 'Glow Color', def: '#a855f7' },
+      { key: 'glowRadius', kind: 'range', label: 'Radius', min: 5, max: 80, unit: 'px', def: 24 },
+      { key: 'glowStrength', kind: 'range', label: 'Bloom Passes', min: 1, max: 3, def: 2 },
+    ],
   },
   {
-    type: 'wave',
-    label: 'Wave',
-    Icon: Waves,
-    desc: 'Fluid sine-wave warp displacement',
-    defaultParams: { waveFrequency: 6, waveAmplitude: 16, waveSpeed: 4 },
+    type: 'dropShadow', label: 'Shadow', Icon: CloudSun, desc: 'Soft drop shadow', group: 'Blur & Light', color: '#94a3b8',
+    params: [
+      { key: 'shadowColor', kind: 'color', label: 'Shadow Color', def: 'rgba(0,0,0,0.6)' },
+      { key: 'shadowOffsetX', kind: 'range', label: 'Offset X', min: -80, max: 80, unit: 'px', def: 8 },
+      { key: 'shadowOffsetY', kind: 'range', label: 'Offset Y', min: -80, max: 80, unit: 'px', def: 12 },
+      { key: 'shadowBlur', kind: 'range', label: 'Softness', min: 0, max: 60, unit: 'px', def: 18 },
+    ],
   },
   {
-    type: 'blackAndWhite',
-    label: 'B & W',
-    Icon: Contrast,
-    desc: 'Cinematic monochrome & contrast',
-    defaultParams: { bwContrast: 100 },
+    type: 'shine', label: 'Shine', Icon: Sun, desc: 'Glossy light sweep', group: 'Blur & Light', color: '#fef08a',
+    params: [
+      { key: 'shineColor', kind: 'color', label: 'Shine Color', def: 'rgba(255,255,255,0.85)' },
+      { key: 'shineWidth', kind: 'range', label: 'Band Width', min: 10, max: 200, unit: 'px', def: 60 },
+      { key: 'shineAngle', kind: 'range', label: 'Angle', min: -80, max: 80, unit: '°', def: 20 },
+      { key: 'shineInterval', kind: 'range', label: 'Repeat Every', min: 0.5, max: 6, step: 0.1, unit: 's', def: 2.5 },
+    ],
   },
   {
-    type: 'glitch',
-    label: 'Glitch',
-    Icon: Zap,
-    desc: 'Chromatic slice jitter & RGB offset',
-    defaultParams: { glitchAmount: 18, glitchSlices: 10, glitchSpeed: 14 },
+    type: 'longShadow', label: 'Long Shadow', Icon: MoveDownRight, desc: 'Flat-design extruded shadow', group: 'Stylize', color: '#64748b',
+    params: [
+      { key: 'longShadowColor', kind: 'color', label: 'Color', def: 'rgba(0,0,0,0.35)' },
+      { key: 'longShadowLength', kind: 'range', label: 'Length', min: 4, max: 200, unit: 'px', def: 60 },
+      { key: 'longShadowAngle', kind: 'range', label: 'Angle', min: 0, max: 360, unit: '°', def: 45 },
+      { key: 'longShadowFade', kind: 'bool', label: 'Fade with distance', def: true },
+    ],
   },
   {
-    type: 'noise',
-    label: 'Noise',
-    Icon: Tv,
-    desc: 'Cinematic film grain & static',
-    defaultParams: { noiseDensity: 50, noiseColor: false },
+    type: 'outline', label: 'Outline', Icon: Square, desc: 'Sticker-style outline stroke', group: 'Stylize', color: '#f8fafc',
+    params: [
+      { key: 'outlineColor', kind: 'color', label: 'Color', def: '#ffffff' },
+      { key: 'outlineWidth', kind: 'range', label: 'Width', min: 1, max: 20, step: 0.5, unit: 'px', def: 4 },
+    ],
   },
   {
-    type: 'shatter',
-    label: 'Shatter',
-    Icon: Boxes,
-    desc: 'Fragmented geometric shards',
-    defaultParams: { shatterSpread: 60, shatterPieces: 16 },
+    type: 'strobe', label: 'Strobe', Icon: Lightbulb, desc: 'Flashing on/off opacity', group: 'Blur & Light', color: '#fde047',
+    params: [
+      { key: 'strobeRate', kind: 'range', label: 'Flashes / sec', min: 0.5, max: 20, step: 0.5, def: 6 },
+      { key: 'strobeMinOpacity', kind: 'range', label: 'Off Opacity', min: 0, max: 100, unit: '%', def: 0 },
+    ],
   },
   {
-    type: 'wobble',
-    label: 'Wobble',
-    Icon: Activity,
-    desc: 'Organic jelly bounce & jiggle',
-    defaultParams: { wobbleAmount: 12, wobbleSpeed: 6 },
+    type: 'colorAdjust', label: 'Adjust', Icon: SunMoon, desc: 'Brightness, contrast, saturation & hue', group: 'Color', color: '#fbbf24',
+    params: [
+      { key: 'adjBrightness', kind: 'range', label: 'Brightness', min: 0, max: 200, unit: '%', def: 110 },
+      { key: 'adjContrast', kind: 'range', label: 'Contrast', min: 0, max: 200, unit: '%', def: 110 },
+      { key: 'adjSaturation', kind: 'range', label: 'Saturation', min: 0, max: 300, unit: '%', def: 130 },
+      { key: 'adjHue', kind: 'range', label: 'Hue Shift', min: -180, max: 180, unit: '°', def: 0 },
+    ],
+  },
+  {
+    type: 'blackAndWhite', label: 'B & W', Icon: Contrast, desc: 'Cinematic monochrome', group: 'Color', color: '#e4e4e7',
+    params: [
+      { key: 'bwContrast', kind: 'range', label: 'Contrast', min: 50, max: 200, unit: '%', def: 100 },
+      { key: 'bwBrightness', kind: 'range', label: 'Brightness', min: 50, max: 200, unit: '%', def: 100 },
+    ],
+  },
+  { type: 'sepia', label: 'Sepia', Icon: Coffee, desc: 'Vintage warm tone', group: 'Color', color: '#d6a36a', params: [] },
+  { type: 'invert', label: 'Invert', Icon: CircleSlash, desc: 'Negative colors', group: 'Color', color: '#a1a1aa', params: [] },
+  {
+    type: 'hueCycle', label: 'Hue Cycle', Icon: Rainbow, desc: 'Animated rainbow hue rotation', group: 'Color', color: '#f472b6',
+    params: [{ key: 'hueSpeed', kind: 'range', label: 'Speed', min: 1, max: 30, def: 6 }],
+  },
+  {
+    type: 'wave', label: 'Wave', Icon: Waves, desc: 'Sine-wave warp displacement', group: 'Distort', color: '#22d3ee',
+    params: [
+      { key: 'waveDirection', kind: 'segment', label: 'Direction', def: 'horizontal', options: [{ value: 'horizontal', label: 'Horizontal' }, { value: 'vertical', label: 'Vertical' }] },
+      { key: 'waveFrequency', kind: 'range', label: 'Frequency', min: 1, max: 20, def: 6 },
+      { key: 'waveAmplitude', kind: 'range', label: 'Amplitude', min: 2, max: 60, unit: 'px', def: 16 },
+      { key: 'waveSpeed', kind: 'range', label: 'Speed', min: 0, max: 15, step: 0.5, def: 4 },
+    ],
+  },
+  {
+    type: 'wobble', label: 'Wobble', Icon: Activity, desc: 'Organic jelly bounce', group: 'Distort', color: '#34d399',
+    params: [
+      { key: 'wobbleAmount', kind: 'range', label: 'Amount', min: 2, max: 30, def: 12 },
+      { key: 'wobbleSpeed', kind: 'range', label: 'Speed', min: 1, max: 20, def: 6 },
+    ],
+  },
+  {
+    type: 'shatter', label: 'Shatter', Icon: Boxes, desc: 'Fragmented geometric shards', group: 'Distort', color: '#fb923c',
+    params: [
+      { key: 'shatterPieces', kind: 'range', label: 'Pieces', min: 4, max: 64, def: 16 },
+      { key: 'shatterSpread', kind: 'range', label: 'Spread', min: 10, max: 200, unit: 'px', def: 60 },
+      { key: 'shatterRotation', kind: 'range', label: 'Spin', min: 0, max: 100, unit: '%', def: 50 },
+    ],
+  },
+  {
+    type: 'pixelate', label: 'Pixelate', Icon: Grid3x3, desc: 'Retro mosaic blocks', group: 'Stylize', color: '#4ade80',
+    params: [{ key: 'pixelSize', kind: 'range', label: 'Block Size', min: 2, max: 40, unit: 'px', def: 10 }],
+  },
+  {
+    type: 'rgbSplit', label: 'RGB Split', Icon: Columns2, desc: 'Chromatic aberration', group: 'Stylize', color: '#fb7185',
+    params: [
+      { key: 'splitAmount', kind: 'range', label: 'Offset', min: 1, max: 40, unit: 'px', def: 8 },
+      { key: 'splitAngle', kind: 'range', label: 'Angle', min: 0, max: 360, unit: '°', def: 0 },
+      { key: 'splitAnimated', kind: 'bool', label: 'Jitter over time', def: true },
+    ],
+  },
+  {
+    type: 'glitch', label: 'Glitch', Icon: Zap, desc: 'Slice jitter & RGB tearing', group: 'Stylize', color: '#e879f9',
+    params: [
+      { key: 'glitchAmount', kind: 'range', label: 'Amount', min: 2, max: 40, def: 18 },
+      { key: 'glitchSlices', kind: 'range', label: 'Slices', min: 3, max: 30, def: 10 },
+      { key: 'glitchSpeed', kind: 'range', label: 'Speed', min: 1, max: 30, def: 14 },
+      { key: 'glitchRgb', kind: 'bool', label: 'RGB channel tearing', def: true },
+    ],
+  },
+  {
+    type: 'noise', label: 'Noise', Icon: Tv, desc: 'Film grain & static', group: 'Stylize', color: '#a3a3a3',
+    params: [
+      { key: 'noiseDensity', kind: 'range', label: 'Density', min: 10, max: 100, unit: '%', def: 50 },
+      { key: 'noiseSize', kind: 'range', label: 'Grain Size', min: 1, max: 6, unit: 'px', def: 2 },
+      { key: 'noiseColor', kind: 'bool', label: 'RGB chromatic grain', def: false },
+      { key: 'noiseAnimated', kind: 'bool', label: 'Animated grain', def: true },
+    ],
   },
 ];
 
+const GROUPS: FilterMeta['group'][] = ['Blur & Light', 'Color', 'Distort', 'Stylize'];
+
+function defaultsFor(meta: FilterMeta): Partial<LayerFilterItem> {
+  const out: Record<string, unknown> = {};
+  meta.params.forEach((p) => (out[p.key] = p.def));
+  return out as Partial<LayerFilterItem>;
+}
+
 export function FilterInspectorSection() {
-  const { selectedLayer, updateLayer } = useMotion();
+  const { selectedLayer, updateLayer, currentTime, setAnimPropValue, toggleKeyframe } = useMotion();
 
   const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
@@ -106,7 +209,6 @@ export function FilterInspectorSection() {
     if (selectedLayer.filters && Array.isArray(selectedLayer.filters)) {
       return selectedLayer.filters;
     }
-    // Auto-migrate legacy single filter
     if (selectedLayer.filterType && selectedLayer.filterType !== 'none') {
       return [
         {
@@ -126,6 +228,7 @@ export function FilterInspectorSection() {
           glitchSpeed: selectedLayer.filterGlitchSpeed,
           noiseDensity: selectedLayer.filterNoiseDensity,
           noiseColor: selectedLayer.filterNoiseColor,
+          shatterPieces: selectedLayer.filterShatterPieces,
           shatterSpread: selectedLayer.filterShatterSpread,
           wobbleAmount: selectedLayer.filterWobbleAmount,
           wobbleSpeed: selectedLayer.filterWobbleSpeed,
@@ -135,45 +238,38 @@ export function FilterInspectorSection() {
     return [];
   }, [selectedLayer]);
 
-  if (!selectedLayer) return null;
+  if (!selectedLayer || selectedLayer.type === 'audio') return null;
+  const layerId = selectedLayer.id;
 
   const activeCount = filters.filter((f) => f.enabled !== false && f.type !== 'none').length;
+  const masterKeyed = (selectedLayer.keyframes?.filterIntensity?.length ?? 0) > 0;
+  const masterValue = masterKeyed
+    ? getInterpolatedValue(selectedLayer, 'filterIntensity', currentTime)
+    : selectedLayer.fxMix ?? 100;
 
   const commitFilters = (newFilters: LayerFilterItem[]) => {
-    updateLayer(selectedLayer.id, {
+    // Note: filterIntensity is no longer overwritten here — it is the keyframable master mix track.
+    updateLayer(layerId, {
       filters: newFilters,
       filterType: newFilters[0]?.type || 'none',
-      filterIntensity: newFilters[0]?.intensity ?? 100,
     });
   };
 
   const handleAddFilter = (meta: FilterMeta) => {
     const newId = uid('fx');
-    const newItem: LayerFilterItem = {
-      id: newId,
-      type: meta.type,
-      enabled: true,
-      intensity: 100,
-      ...meta.defaultParams,
-    };
-    const nextFilters = [...filters, newItem];
-    commitFilters(nextFilters);
+    const newItem: LayerFilterItem = { id: newId, type: meta.type, enabled: true, intensity: 100, ...defaultsFor(meta) };
+    commitFilters([...filters, newItem]);
     setExpandedIds((prev) => ({ ...prev, [newId]: true }));
     setIsAddMenuOpen(false);
   };
 
-  const handleToggleEnabled = (id: string) => {
-    const next = filters.map((f) => (f.id === id ? { ...f, enabled: !f.enabled } : f));
-    commitFilters(next);
-  };
+  const handleUpdateItem = (id: string, updates: Partial<LayerFilterItem>) =>
+    commitFilters(filters.map((f) => (f.id === id ? { ...f, ...updates } : f)));
 
-  const handleUpdateItem = (id: string, updates: Partial<LayerFilterItem>) => {
-    const next = filters.map((f) => (f.id === id ? { ...f, ...updates } : f));
-    commitFilters(next);
-  };
-
-  const handleDeleteFilter = (id: string) => {
-    const next = filters.filter((f) => f.id !== id);
+  const handleDuplicate = (index: number) => {
+    const copy = { ...filters[index], id: uid('fx') };
+    const next = [...filters];
+    next.splice(index + 1, 0, copy);
     commitFilters(next);
   };
 
@@ -186,93 +282,156 @@ export function FilterInspectorSection() {
     commitFilters(reordered);
   };
 
-  const toggleExpand = (id: string) => {
-    setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  const setMaster = (v: number) => {
+    if (masterKeyed) setAnimPropValue(layerId, 'filterIntensity', v);
+    else updateLayer(layerId, { fxMix: v });
+  };
+  const toggleMasterKey = () => {
+    // Seed the track's base value with the current static mix so the first keyframe matches what you see
+    if (!masterKeyed) updateLayer(layerId, { filterIntensity: selectedLayer.fxMix ?? 100 }, true);
+    toggleKeyframe(layerId, 'filterIntensity');
+  };
+
+  const renderParam = (item: LayerFilterItem, p: ParamDef) => {
+    const raw = item[p.key];
+    if (p.kind === 'range') {
+      return (
+        <SliderRow
+          key={p.key}
+          label={p.label}
+          value={typeof raw === 'number' ? raw : p.def}
+          min={p.min}
+          max={p.max}
+          step={p.step}
+          unit={p.unit}
+          onChange={(v) => handleUpdateItem(item.id, { [p.key]: v } as Partial<LayerFilterItem>)}
+        />
+      );
+    }
+    if (p.kind === 'color') {
+      return (
+        <ColorPickerWithAlpha
+          key={p.key}
+          label={p.label}
+          color={typeof raw === 'string' ? raw : p.def}
+          onChange={(c) => handleUpdateItem(item.id, { [p.key]: c } as Partial<LayerFilterItem>)}
+        />
+      );
+    }
+    if (p.kind === 'bool') {
+      return (
+        <ToggleRow
+          key={p.key}
+          label={p.label}
+          checked={typeof raw === 'boolean' ? raw : p.def}
+          onChange={(v) => handleUpdateItem(item.id, { [p.key]: v } as Partial<LayerFilterItem>)}
+        />
+      );
+    }
+    return (
+      <Segmented
+        key={p.key}
+        label={p.label}
+        value={typeof raw === 'string' ? raw : p.def}
+        options={p.options}
+        onChange={(v) => handleUpdateItem(item.id, { [p.key]: v } as Partial<LayerFilterItem>)}
+      />
+    );
   };
 
   return (
-    <div className="bg-[#1a1a1e] p-2.5 rounded border border-[#28282e] space-y-2.5">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1.5">
-          <Wand2 className="w-3.5 h-3.5 text-purple-400" />
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
-            Layer Filters & FX (Stack)
+    <InspectorSection
+      id="fx-stack"
+      title="Filters & FX Stack"
+      icon={Wand2}
+      accent="pink"
+      badge={
+        activeCount > 0 ? (
+          <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-pink-400/15 text-pink-300 font-mono">
+            {activeCount} active
           </span>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          {activeCount > 0 && (
-            <span className="text-[9px] px-1.5 py-0.5 rounded bg-purple-900/50 text-purple-300 font-mono font-bold uppercase border border-purple-700/50">
-              {activeCount} Active
-            </span>
-          )}
-
-          {/* Add Filter Button */}
-          <button
-            type="button"
-            onClick={() => setIsAddMenuOpen((prev) => !prev)}
-            className="text-[10px] px-2 py-0.5 rounded bg-purple-600/30 hover:bg-purple-600/50 text-purple-200 border border-purple-500/50 transition cursor-pointer flex items-center gap-1 font-medium"
-            title="Add a filter to the layer FX stack"
-          >
-            <Plus className="w-3 h-3" />
-            <span>Add FX</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Add Filter Dropdown Popover */}
+        ) : null
+      }
+      actions={
+        <button
+          type="button"
+          onClick={() => setIsAddMenuOpen((prev) => !prev)}
+          className="mfx-btn-accent text-[10px] flex items-center gap-1"
+          title="Add a filter to the layer FX stack"
+        >
+          <Plus className="w-3 h-3" /> Add FX
+        </button>
+      }
+    >
+      {/* Add Filter Library */}
       {isAddMenuOpen && (
-        <div className="bg-[#141418] border border-purple-500/40 rounded-lg p-2 space-y-1.5 shadow-xl animate-in fade-in zoom-in-95 duration-100">
-          <div className="flex items-center justify-between text-[10px] text-zinc-400 px-0.5">
-            <span>Select FX Filter to Add</span>
-            <button
-              type="button"
-              onClick={() => setIsAddMenuOpen(false)}
-              className="text-zinc-500 hover:text-white"
-            >
-              ✕
-            </button>
-          </div>
+        <div className="rounded-lg border border-pink-400/30 bg-[#121216] p-2 space-y-2 shadow-xl">
+          {GROUPS.map((g) => (
+            <div key={g}>
+              <div className="text-[9px] font-bold uppercase tracking-[0.12em] text-zinc-500 mb-1">{g}</div>
+              <div className="grid grid-cols-4 gap-1">
+                {AVAILABLE_FILTERS.filter((m) => m.group === g).map((meta) => {
+                  const Icon = meta.Icon;
+                  return (
+                    <button
+                      key={meta.type}
+                      type="button"
+                      onClick={() => handleAddFilter(meta)}
+                      className="p-1.5 rounded-md bg-[#1a1a20] hover:bg-[#22222a] border border-[#2a2a33] hover:border-[var(--accent)] transition cursor-pointer flex flex-col items-center gap-1 group"
+                      title={meta.desc}
+                    >
+                      <Icon className="w-3.5 h-3.5" style={{ color: meta.color }} />
+                      <span className="text-[9.5px] font-medium text-zinc-300 group-hover:text-white truncate max-w-full">
+                        {meta.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
-          <div className="grid grid-cols-4 gap-1">
-            {AVAILABLE_FILTERS.map((meta) => {
-              const Icon = meta.Icon;
-              return (
-                <button
-                  key={meta.type}
-                  type="button"
-                  onClick={() => handleAddFilter(meta)}
-                  className="p-1.5 rounded bg-[#1c1c22] hover:bg-purple-600/30 border border-[#2c2c36] hover:border-purple-500/60 transition cursor-pointer flex flex-col items-center justify-center gap-1 text-center group"
-                  title={meta.desc}
-                >
-                  <Icon className="w-3.5 h-3.5 text-zinc-400 group-hover:text-purple-300" />
-                  <span className="text-[10px] font-medium text-zinc-300 group-hover:text-white">
-                    {meta.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+      {/* Master mix (keyframable) */}
+      {filters.length > 0 && (
+        <div className="mfx-subcard">
+          <SliderRow
+            label="Master FX Mix"
+            value={masterValue}
+            min={0}
+            max={100}
+            unit="%"
+            keyframed={hasKeyframeAtTime(selectedLayer, 'filterIntensity', currentTime)}
+            onToggleKeyframe={toggleMasterKey}
+            hint="Scales every filter's intensity. Add keyframes to animate the whole FX stack in or out."
+            onChange={setMaster}
+          />
+          {masterKeyed && (
+            <div className="text-[9.5px] text-pink-300/80 mt-1">Animated — edits record keyframes at the playhead.</div>
+          )}
         </div>
       )}
 
       {/* Filter FX Stack Cards */}
       {filters.length === 0 ? (
-        <div className="py-4 px-2 text-center border border-dashed border-[#282832] rounded-lg bg-[#141418] space-y-2">
+        <div className="py-4 px-2 text-center border border-dashed border-[#2a2a34] rounded-lg bg-[#121216] space-y-2">
           <Layers className="w-5 h-5 mx-auto text-zinc-600" />
-          <p className="text-[11px] text-zinc-400">No active filter FX on this layer.</p>
+          <p className="text-[11px] text-zinc-400">No filters on this layer yet.</p>
           <div className="flex flex-wrap items-center justify-center gap-1 pt-1">
-            {AVAILABLE_FILTERS.slice(0, 5).map((f) => (
-              <button
-                key={f.type}
-                type="button"
-                onClick={() => handleAddFilter(f)}
-                className="text-[9px] px-2 py-0.5 rounded bg-[#202028] hover:bg-[#2b2b36] text-zinc-300 hover:text-white border border-[#30303c] transition cursor-pointer"
-              >
-                + {f.label}
-              </button>
-            ))}
+            {['glow', 'dropShadow', 'blur', 'colorAdjust', 'rgbSplit', 'glitch'].map((t) => {
+              const f = AVAILABLE_FILTERS.find((m) => m.type === t)!;
+              return (
+                <button
+                  key={f.type}
+                  type="button"
+                  onClick={() => handleAddFilter(f)}
+                  className="text-[9.5px] px-2 py-0.5 rounded-full bg-[#1c1c24] hover:bg-[#262630] text-zinc-300 hover:text-white border border-[#30303c] transition cursor-pointer"
+                >
+                  + {f.label}
+                </button>
+              );
+            })}
           </div>
         </div>
       ) : (
@@ -280,438 +439,67 @@ export function FilterInspectorSection() {
           {filters.map((item, index) => {
             const meta = AVAILABLE_FILTERS.find((f) => f.type === item.type);
             const Icon = meta?.Icon || Wand2;
-            const isExpanded = expandedIds[item.id] ?? true;
+            const isExpanded = expandedIds[item.id] ?? false;
+            const enabled = item.enabled !== false;
 
             return (
               <div
                 key={item.id}
-                className={`rounded border transition ${
-                  item.enabled !== false
-                    ? 'bg-[#151518] border-[#2c2c36]'
-                    : 'bg-[#121215] border-[#222228] opacity-60'
+                className={`rounded-md border transition overflow-hidden ${
+                  enabled ? 'bg-[#141418] border-[#2a2a33]' : 'bg-[#111114] border-[#202026] opacity-60'
                 }`}
+                style={{ borderLeft: `2px solid ${meta?.color ?? '#a1a1aa'}` }}
               >
-                {/* Filter Item Header */}
-                <div className="px-2 py-1.5 flex items-center justify-between gap-1.5">
-                  <div className="flex items-center gap-1.5 truncate">
-                    {/* Toggle Visibility */}
-                    <button
-                      type="button"
-                      onClick={() => handleToggleEnabled(item.id)}
-                      className={`p-0.5 rounded transition cursor-pointer ${
-                        item.enabled !== false
-                          ? 'text-purple-400 hover:text-purple-300'
-                          : 'text-zinc-600 hover:text-zinc-400'
-                      }`}
-                      title={item.enabled !== false ? 'Disable filter' : 'Enable filter'}
-                    >
-                      {item.enabled !== false ? (
-                        <Eye className="w-3.5 h-3.5" />
-                      ) : (
-                        <EyeOff className="w-3.5 h-3.5" />
-                      )}
-                    </button>
+                <div className="px-1.5 py-1 flex items-center justify-between gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setExpandedIds((prev) => ({ ...prev, [item.id]: !isExpanded }))}
+                    className="flex items-center gap-1.5 truncate flex-1 cursor-pointer text-left"
+                  >
+                    <ChevronDown className={`w-3 h-3 text-zinc-500 transition-transform ${isExpanded ? '' : '-rotate-90'}`} />
+                    <Icon className="w-3.5 h-3.5 shrink-0" style={{ color: meta?.color }} />
+                    <span className="text-[11px] font-semibold text-zinc-200 truncate">{meta?.label || item.type}</span>
+                    <span className="text-[10px] font-mono text-zinc-500">{Math.round(item.intensity ?? 100)}%</span>
+                  </button>
 
-                    <Icon className="w-3.5 h-3.5 text-zinc-300 shrink-0" />
-                    <span className="text-xs font-semibold text-zinc-200 truncate">
-                      {meta?.label || item.type}
-                    </span>
-                    <span className="text-[10px] font-mono text-zinc-500">
-                      {item.intensity ?? 100}%
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-1">
-                    {/* Move Up */}
-                    <button
-                      type="button"
-                      disabled={index === 0}
-                      onClick={() => handleMove(index, 'up')}
-                      className={`p-0.5 rounded transition ${
-                        index > 0
-                          ? 'text-zinc-400 hover:text-white cursor-pointer'
-                          : 'text-zinc-700 cursor-not-allowed'
-                      }`}
-                      title="Move up in filter stack"
-                    >
+                  <div className="flex items-center">
+                    <IconBtn title={enabled ? 'Disable filter' : 'Enable filter'} onClick={() => handleUpdateItem(item.id, { enabled: !enabled })}>
+                      {enabled ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                    </IconBtn>
+                    <IconBtn title="Move up (applied earlier)" disabled={index === 0} onClick={() => handleMove(index, 'up')}>
                       <ArrowUp className="w-3 h-3" />
-                    </button>
-
-                    {/* Move Down */}
-                    <button
-                      type="button"
-                      disabled={index === filters.length - 1}
-                      onClick={() => handleMove(index, 'down')}
-                      className={`p-0.5 rounded transition ${
-                        index < filters.length - 1
-                          ? 'text-zinc-400 hover:text-white cursor-pointer'
-                          : 'text-zinc-700 cursor-not-allowed'
-                      }`}
-                      title="Move down in filter stack"
-                    >
+                    </IconBtn>
+                    <IconBtn title="Move down (applied later)" disabled={index === filters.length - 1} onClick={() => handleMove(index, 'down')}>
                       <ArrowDown className="w-3 h-3" />
-                    </button>
-
-                    {/* Expand/Collapse */}
-                    <button
-                      type="button"
-                      onClick={() => toggleExpand(item.id)}
-                      className="p-0.5 text-zinc-400 hover:text-white transition cursor-pointer"
-                    >
-                      {isExpanded ? (
-                        <ChevronUp className="w-3.5 h-3.5" />
-                      ) : (
-                        <ChevronDown className="w-3.5 h-3.5" />
-                      )}
-                    </button>
-
-                    {/* Delete */}
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteFilter(item.id)}
-                      className="p-0.5 text-zinc-500 hover:text-red-400 transition cursor-pointer ml-0.5"
-                      title="Remove filter"
-                    >
+                    </IconBtn>
+                    <IconBtn title="Duplicate filter" onClick={() => handleDuplicate(index)}>
+                      <Copy className="w-3 h-3" />
+                    </IconBtn>
+                    <IconBtn title="Remove filter" danger onClick={() => commitFilters(filters.filter((f) => f.id !== item.id))}>
                       <Trash2 className="w-3 h-3" />
-                    </button>
+                    </IconBtn>
                   </div>
                 </div>
 
-                {/* Filter Controls when expanded */}
                 {isExpanded && (
-                  <div className="p-2 pt-1 border-t border-[#222228] space-y-2 text-xs">
-                    {/* Intensity Slider */}
-                    <div>
-                      <div className="flex items-center justify-between text-[11px] text-zinc-400 mb-1">
-                        <span>Intensity</span>
-                        <span className="font-mono text-purple-300 font-semibold">
-                          {item.intensity ?? 100}%
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="range"
-                          min="0"
-                          max="100"
-                          value={item.intensity ?? 100}
-                          onChange={(e) =>
-                            handleUpdateItem(item.id, {
-                              intensity: parseFloat(e.target.value) || 0,
-                            })
-                          }
-                          className="w-full accent-purple-500 cursor-pointer h-1.5 bg-[#25252e] rounded"
-                        />
-                      </div>
-                      <div className="flex items-center gap-1 pt-1">
-                        {[25, 50, 75, 100].map((pct) => (
-                          <button
-                            key={pct}
-                            type="button"
-                            onClick={() => handleUpdateItem(item.id, { intensity: pct })}
-                            className={`flex-1 py-0.5 text-[9px] rounded font-mono border transition cursor-pointer text-center ${
-                              item.intensity === pct
-                                ? 'bg-purple-600/30 text-purple-200 border-purple-500 font-bold'
-                                : 'bg-[#18181f] text-zinc-400 border-[#282832] hover:text-white'
-                            }`}
-                          >
-                            {pct}%
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Blur specific params */}
-                    {item.type === 'blur' && (
-                      <div>
-                        <div className="flex items-center justify-between text-[11px] text-zinc-400 mb-1">
-                          <span>Blur Radius</span>
-                          <span className="font-mono text-purple-300">
-                            {item.blurRadius ?? 20}px
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min="1"
-                          max="60"
-                          value={item.blurRadius ?? 20}
-                          onChange={(e) =>
-                            handleUpdateItem(item.id, {
-                              blurRadius: parseInt(e.target.value, 10) || 20,
-                            })
-                          }
-                          className="w-full accent-purple-500 cursor-pointer h-1.5 bg-[#25252e] rounded"
-                        />
-                      </div>
-                    )}
-
-                    {/* Glow specific params */}
-                    {item.type === 'glow' && (
-                      <div className="space-y-1.5">
-                        <ColorPickerWithAlpha
-                          label="Glow Color"
-                          color={item.glowColor || '#a855f7'}
-                          onChange={(c) => handleUpdateItem(item.id, { glowColor: c })}
-                        />
-                        <div>
-                          <div className="flex items-center justify-between text-[11px] text-zinc-400 mb-1">
-                            <span>Glow Radius</span>
-                            <span className="font-mono text-purple-300">
-                              {item.glowRadius ?? 24}px
-                            </span>
-                          </div>
-                          <input
-                            type="range"
-                            min="5"
-                            max="60"
-                            value={item.glowRadius ?? 24}
-                            onChange={(e) =>
-                              handleUpdateItem(item.id, {
-                                glowRadius: parseInt(e.target.value, 10) || 24,
-                              })
-                            }
-                            className="w-full accent-purple-500 cursor-pointer h-1.5 bg-[#25252e] rounded"
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Wave specific params */}
-                    {item.type === 'wave' && (
-                      <div className="grid grid-cols-3 gap-1.5">
-                        <div>
-                          <label className="text-[10px] text-zinc-400 block mb-0.5">
-                            Freq: {item.waveFrequency ?? 6}
-                          </label>
-                          <input
-                            type="range"
-                            min="1"
-                            max="20"
-                            value={item.waveFrequency ?? 6}
-                            onChange={(e) =>
-                              handleUpdateItem(item.id, {
-                                waveFrequency: parseInt(e.target.value, 10) || 6,
-                              })
-                            }
-                            className="w-full accent-purple-500 cursor-pointer"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[10px] text-zinc-400 block mb-0.5">
-                            Amp: {item.waveAmplitude ?? 16}px
-                          </label>
-                          <input
-                            type="range"
-                            min="2"
-                            max="50"
-                            value={item.waveAmplitude ?? 16}
-                            onChange={(e) =>
-                              handleUpdateItem(item.id, {
-                                waveAmplitude: parseInt(e.target.value, 10) || 16,
-                              })
-                            }
-                            className="w-full accent-purple-500 cursor-pointer"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[10px] text-zinc-400 block mb-0.5">
-                            Speed: {item.waveSpeed ?? 4}
-                          </label>
-                          <input
-                            type="range"
-                            min="1"
-                            max="15"
-                            value={item.waveSpeed ?? 4}
-                            onChange={(e) =>
-                              handleUpdateItem(item.id, {
-                                waveSpeed: parseInt(e.target.value, 10) || 4,
-                              })
-                            }
-                            className="w-full accent-purple-500 cursor-pointer"
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    {/* B&W specific params */}
-                    {item.type === 'blackAndWhite' && (
-                      <div>
-                        <div className="flex items-center justify-between text-[11px] text-zinc-400 mb-1">
-                          <span>Contrast</span>
-                          <span className="font-mono text-purple-300">
-                            {item.bwContrast ?? 100}%
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min="50"
-                          max="200"
-                          value={item.bwContrast ?? 100}
-                          onChange={(e) =>
-                            handleUpdateItem(item.id, {
-                              bwContrast: parseInt(e.target.value, 10) || 100,
-                            })
-                          }
-                          className="w-full accent-purple-500 cursor-pointer h-1.5 bg-[#25252e] rounded"
-                        />
-                      </div>
-                    )}
-
-                    {/* Glitch specific params */}
-                    {item.type === 'glitch' && (
-                      <div className="grid grid-cols-3 gap-1.5">
-                        <div>
-                          <label className="text-[10px] text-zinc-400 block mb-0.5">
-                            Amount: {item.glitchAmount ?? 18}
-                          </label>
-                          <input
-                            type="range"
-                            min="2"
-                            max="40"
-                            value={item.glitchAmount ?? 18}
-                            onChange={(e) =>
-                              handleUpdateItem(item.id, {
-                                glitchAmount: parseInt(e.target.value, 10) || 18,
-                              })
-                            }
-                            className="w-full accent-purple-500 cursor-pointer"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[10px] text-zinc-400 block mb-0.5">
-                            Slices: {item.glitchSlices ?? 10}
-                          </label>
-                          <input
-                            type="range"
-                            min="3"
-                            max="20"
-                            value={item.glitchSlices ?? 10}
-                            onChange={(e) =>
-                              handleUpdateItem(item.id, {
-                                glitchSlices: parseInt(e.target.value, 10) || 10,
-                              })
-                            }
-                            className="w-full accent-purple-500 cursor-pointer"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[10px] text-zinc-400 block mb-0.5">
-                            Speed: {item.glitchSpeed ?? 14}
-                          </label>
-                          <input
-                            type="range"
-                            min="1"
-                            max="30"
-                            value={item.glitchSpeed ?? 14}
-                            onChange={(e) =>
-                              handleUpdateItem(item.id, {
-                                glitchSpeed: parseInt(e.target.value, 10) || 14,
-                              })
-                            }
-                            className="w-full accent-purple-500 cursor-pointer"
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Noise specific params */}
-                    {item.type === 'noise' && (
-                      <div className="space-y-1.5">
-                        <div>
-                          <div className="flex items-center justify-between text-[11px] text-zinc-400 mb-1">
-                            <span>Density</span>
-                            <span className="font-mono text-purple-300">
-                              {item.noiseDensity ?? 50}%
-                            </span>
-                          </div>
-                          <input
-                            type="range"
-                            min="10"
-                            max="100"
-                            value={item.noiseDensity ?? 50}
-                            onChange={(e) =>
-                              handleUpdateItem(item.id, {
-                                noiseDensity: parseInt(e.target.value, 10) || 50,
-                              })
-                            }
-                            className="w-full accent-purple-500 cursor-pointer h-1.5 bg-[#25252e] rounded"
-                          />
-                        </div>
-                        <label className="flex items-center gap-2 cursor-pointer text-[11px] text-zinc-300">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(item.noiseColor)}
-                            onChange={(e) =>
-                              handleUpdateItem(item.id, { noiseColor: e.target.checked })
-                            }
-                            className="rounded accent-purple-500 cursor-pointer"
-                          />
-                          <span>RGB Chromatic Noise</span>
-                        </label>
-                      </div>
-                    )}
-
-                    {/* Shatter specific params */}
-                    {item.type === 'shatter' && (
-                      <div>
-                        <div className="flex items-center justify-between text-[11px] text-zinc-400 mb-1">
-                          <span>Shard Spread</span>
-                          <span className="font-mono text-purple-300">
-                            {item.shatterSpread ?? 60}px
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min="10"
-                          max="200"
-                          value={item.shatterSpread ?? 60}
-                          onChange={(e) =>
-                            handleUpdateItem(item.id, {
-                              shatterSpread: parseInt(e.target.value, 10) || 60,
-                            })
-                          }
-                          className="w-full accent-purple-500 cursor-pointer h-1.5 bg-[#25252e] rounded"
-                        />
-                      </div>
-                    )}
-
-                    {/* Wobble specific params */}
-                    {item.type === 'wobble' && (
-                      <div className="grid grid-cols-2 gap-2">
-                        <div>
-                          <label className="text-[10px] text-zinc-400 block mb-0.5">
-                            Amount: {item.wobbleAmount ?? 12}
-                          </label>
-                          <input
-                            type="range"
-                            min="2"
-                            max="30"
-                            value={item.wobbleAmount ?? 12}
-                            onChange={(e) =>
-                              handleUpdateItem(item.id, {
-                                wobbleAmount: parseInt(e.target.value, 10) || 12,
-                              })
-                            }
-                            className="w-full accent-purple-500 cursor-pointer"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[10px] text-zinc-400 block mb-0.5">
-                            Speed: {item.wobbleSpeed ?? 6}
-                          </label>
-                          <input
-                            type="range"
-                            min="1"
-                            max="20"
-                            value={item.wobbleSpeed ?? 6}
-                            onChange={(e) =>
-                              handleUpdateItem(item.id, {
-                                wobbleSpeed: parseInt(e.target.value, 10) || 6,
-                              })
-                            }
-                            className="w-full accent-purple-500 cursor-pointer"
-                          />
-                        </div>
-                      </div>
+                  <div className="px-2 pb-2 pt-1.5 border-t border-[#202027] space-y-2">
+                    <SliderRow
+                      label="Intensity"
+                      value={item.intensity ?? 100}
+                      min={0}
+                      max={100}
+                      unit="%"
+                      onChange={(v) => handleUpdateItem(item.id, { intensity: v })}
+                    />
+                    {meta?.params.map((p) => renderParam(item, p))}
+                    {meta && meta.params.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateItem(item.id, { intensity: 100, ...defaultsFor(meta) })}
+                        className="text-[10px] text-zinc-500 hover:text-zinc-200 cursor-pointer"
+                      >
+                        Reset to defaults
+                      </button>
                     )}
                   </div>
                 )}
@@ -720,6 +508,38 @@ export function FilterInspectorSection() {
           })}
         </div>
       )}
-    </div>
+    </InspectorSection>
+  );
+}
+
+function IconBtn({
+  children,
+  onClick,
+  title,
+  disabled,
+  danger,
+}: {
+  children: React.ReactNode;
+  onClick: () => void;
+  title: string;
+  disabled?: boolean;
+  danger?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      title={title}
+      disabled={disabled}
+      onClick={onClick}
+      className={`p-1 rounded transition ${
+        disabled
+          ? 'text-zinc-700 cursor-not-allowed'
+          : danger
+          ? 'text-zinc-500 hover:text-red-400 hover:bg-red-500/10 cursor-pointer'
+          : 'text-zinc-500 hover:text-white hover:bg-white/5 cursor-pointer'
+      }`}
+    >
+      {children}
+    </button>
   );
 }

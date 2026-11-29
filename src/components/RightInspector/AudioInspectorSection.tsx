@@ -29,6 +29,17 @@ export function AudioInspectorSection() {
   const [isPlayingPreview, setIsPlayingPreview] = useState(false);
   const stopHandleRef = useRef<(() => void) | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const layerId = selectedLayer?.id;
+
+  // Stop any active preview when layer changes or unmounts (must run before any early return)
+  useEffect(() => {
+    return () => {
+      if (stopHandleRef.current) {
+        stopHandleRef.current();
+        stopHandleRef.current = null;
+      }
+    };
+  }, [layerId]);
 
   if (!selectedLayer || selectedLayer.type !== 'audio') {
     return null;
@@ -43,16 +54,6 @@ export function AudioInspectorSection() {
   const startTime = selectedLayer.startTime ?? 0;
   const endTime = selectedLayer.endTime ?? 5;
   const duration = Math.max(0.1, endTime - startTime);
-
-  // Stop any active preview when layer changes or unmounts
-  useEffect(() => {
-    return () => {
-      if (stopHandleRef.current) {
-        stopHandleRef.current();
-        stopHandleRef.current = null;
-      }
-    };
-  }, [selectedLayer.id]);
 
   const handleStopPreview = () => {
     if (stopHandleRef.current) {
@@ -133,7 +134,7 @@ export function AudioInspectorSection() {
   const waveformPeaks = getWaveformPreview(currentSfx, 42);
 
   return (
-    <div className="bg-[#1a1a1e] rounded border border-[#28282e] p-3 space-y-3">
+    <div className="mfx-panel rounded-lg p-3 space-y-3">
       {/* Header */}
       <div className="flex items-center justify-between pb-2 border-b border-[#242428]">
         <div className="flex items-center gap-1.5">

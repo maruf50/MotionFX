@@ -24,6 +24,7 @@ import {
   Smile,
   BarChart3,
   Volume2,
+  PartyPopper,
 } from 'lucide-react';
 import { useMotion } from '@/context/MotionContext';
 
@@ -260,6 +261,20 @@ export function AddElementsPanel() {
             </div>
             <span className="text-[9px] font-semibold text-zinc-200 group-hover:text-emerald-200">Graph</span>
             <span className="text-[7px] text-zinc-500 font-mono">Data & Charts</span>
+          </button>
+
+          {/* 10. Particles */}
+          <button
+            type="button"
+            onClick={() => addShape('particles')}
+            className="flex flex-col items-center justify-center p-1.5 rounded bg-gradient-to-b from-[#2a1c2b] to-[#16161d] hover:from-[#3c2539] hover:to-[#201f2b] border border-pink-500/30 hover:border-pink-400 transition group cursor-pointer shadow-sm text-center"
+            title="Add Particles (confetti, fireworks, snow, rain, bubbles, sparkles, fireflies, warp, smoke)"
+          >
+            <div className="w-5 h-5 rounded bg-pink-500/20 text-pink-300 flex items-center justify-center group-hover:scale-110 transition mb-1">
+              <PartyPopper className="w-3 h-3" />
+            </div>
+            <span className="text-[9px] font-semibold text-zinc-200 group-hover:text-pink-200">Particles</span>
+            <span className="text-[7px] text-zinc-500 font-mono">Confetti & FX</span>
           </button>
         </div>
       </div>
