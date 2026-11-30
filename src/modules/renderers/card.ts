@@ -739,10 +739,12 @@ export function renderCardShape(
     const hw = cardW / 2;
     const hh = cardH / 2;
 
-    // Card drop shadow
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
-    ctx.shadowBlur = 18;
-    ctx.shadowOffsetY = 8;
+    // Card drop shadow (optional — glass styles look better without it)
+    if (layer.cardShadow !== false) {
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+      ctx.shadowBlur = 18;
+      ctx.shadowOffsetY = 8;
+    }
 
     // Back face (flip preset): plain card back, no content
     if (backFace) {

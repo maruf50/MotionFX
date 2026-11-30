@@ -28,6 +28,10 @@ export function setSceneLayers(layers: Layer[]) {
   }
 }
 
+export function getSceneLayers(): Layer[] {
+  return sceneLayers;
+}
+
 export function getSceneLayer(id: string): Layer | undefined {
   if (!sceneLayerMap) sceneLayerMap = new Map(sceneLayers.map((l) => [l.id, l]));
   return sceneLayerMap.get(id);

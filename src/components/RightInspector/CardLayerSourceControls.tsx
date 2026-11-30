@@ -11,7 +11,7 @@ import { SliderRow, Segmented, SubLabel } from './ui';
 function useEmbeddableLayers(cardId: string): Layer[] {
   const { layers } = useMotion();
   return useMemo(
-    () => layers.filter((l) => l.id !== cardId && l.type !== 'audio' && l.type !== 'group'),
+    () => layers.filter((l) => l.id !== cardId && l.type !== 'audio'),
     [layers, cardId]
   );
 }
@@ -41,6 +41,7 @@ export function CardSourcePicker({
         <option value="">— None (plain card) —</option>
         {options.map((l) => (
           <option key={l.id} value={l.id}>
+            {l.type === 'group' ? '▤ ' : ''}
             {l.name}
             {l.visible ? '' : ' (hidden)'}
           </option>

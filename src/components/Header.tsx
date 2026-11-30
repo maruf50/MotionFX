@@ -12,6 +12,7 @@ import {
   SlidersHorizontal,
   Undo2,
   Redo2,
+  BookOpen,
   Maximize2,
   PenTool,
   Layers,
@@ -479,6 +480,15 @@ export function Header() {
             title="Redo (Ctrl+Y / Ctrl+Shift+Z)"
           >
             <Redo2 className="w-3.5 h-3.5" />
+          </button>
+          <div className="w-px h-4 bg-[#242428] mx-0.5" />
+          <button
+            onClick={() => window.dispatchEvent(new Event('motionfx-open-docs'))}
+            className="px-1.5 py-1 rounded transition text-zinc-300 hover:text-white hover:bg-[#1e1e24] cursor-pointer flex items-center gap-1"
+            title="Documentation — how every tool works"
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span className="text-[11px] font-medium">Docs</span>
           </button>
         </div>
 

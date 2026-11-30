@@ -567,6 +567,7 @@ export interface Layer {
   cardVisibleRange?: number; // how many cards each side stay visible (default 2.5)
   cardWrap?: boolean; // endless loop: distances wrap around the deck
   cardAutoScroll?: boolean; // without keyframes, step through cards over the anim duration
+  cardShadow?: boolean; // soft drop shadow under each card (default true)
 
   // 3. Path Draw & Text on Path properties
   pathDrawType?: PathDrawType;

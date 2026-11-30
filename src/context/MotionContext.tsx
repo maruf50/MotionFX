@@ -1985,6 +1985,11 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       clone.id = idMap.get(l.id)!;
       if (clone.parentId && idMap.has(clone.parentId)) clone.parentId = idMap.get(clone.parentId)!;
       if (clone.groupId && idMap.has(clone.groupId)) clone.groupId = idMap.get(clone.groupId)!;
+      if (clone.cardItems) {
+        clone.cardItems = clone.cardItems.map((it) =>
+          it.sourceLayerId && idMap.has(it.sourceLayerId) ? { ...it, sourceLayerId: idMap.get(it.sourceLayerId)! } : it
+        );
+      }
       if (offset && clone.type !== 'audio' && !(clone.parentId && idMap.has(l.parentId || ''))) {
         clone.x = (clone.x ?? 0) + offset;
         clone.y = (clone.y ?? 0) + offset;
@@ -3454,6 +3459,12 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         let clone: Layer = JSON.parse(JSON.stringify(l));
         clone.id = idMap.get(l.id)!;
         if (clone.parentId && idMap.has(clone.parentId)) clone.parentId = idMap.get(clone.parentId)!;
+        if (clone.groupId && idMap.has(clone.groupId)) clone.groupId = idMap.get(clone.groupId)!;
+        if (clone.cardItems) {
+          clone.cardItems = clone.cardItems.map((it) =>
+            it.sourceLayerId && idMap.has(it.sourceLayerId) ? { ...it, sourceLayerId: idMap.get(it.sourceLayerId)! } : it
+          );
+        }
         if (curRes.width !== 800 || curRes.height !== 450) {
           clone = scaleLayerToResolution(clone, sx, sy, baseRes, curRes);
         }

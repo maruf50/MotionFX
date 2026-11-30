@@ -12,6 +12,7 @@ import { ExportSettingsModal } from '@/components/ExportSettingsModal';
 import { ResolutionModal } from '@/components/ResolutionModal';
 import { BuildShapeModal } from '@/components/BuildShapeModal';
 import { ShortcutsModal } from '@/components/ShortcutsModal';
+import { DocsModal } from '@/components/DocsModal';
 
 export default function MotionGraphicsStudioPage() {
   const [leftWidth, setLeftWidth] = useState<number>(320);
@@ -210,6 +211,9 @@ export default function MotionGraphicsStudioPage() {
 
         {/* Keyboard Shortcuts Reference (press ?) */}
         <ShortcutsModal />
+
+        {/* In-app documentation reader (book button next to Undo / Redo) */}
+        <DocsModal />
       </div>
     </MotionProvider>
   );

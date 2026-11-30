@@ -160,9 +160,22 @@ export function CanvasStage() {
     gizmoScale: number
   ): Layer[] => {
     const boxHits: Layer[] = [];
+    const byId = new Map(layers.map((l) => [l.id, l]));
+    const hiddenByParent = (l: Layer) => {
+      let pid = l.parentId;
+      let guard = 0;
+      while (pid && guard++ < 32) {
+        const p = byId.get(pid);
+        if (!p) return false;
+        if (!p.visible) return true;
+        pid = p.parentId;
+      }
+      return false;
+    };
     for (let i = 0; i < layers.length; i++) {
       const layer = layers[i];
-      if (!layer.visible || layer.locked || layer.type === 'audio') continue;
+      if (!layer.visible || layer.locked || layer.type === 'audio' || layer.type === 'group') continue;
+      if (layer.parentId && hiddenByParent(layer)) continue;
       if (typeof layer.startTime === 'number' && currentTime < layer.startTime) continue;
       if (typeof layer.endTime === 'number' && currentTime > layer.endTime) continue;
       const tr = getLayerWorldTransformAtTime(layer, layers, currentTime);

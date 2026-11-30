@@ -1,6 +1,6 @@
 import { Layer, TransformState } from '@/types/motion';
 import { getLayerWorldTransformAtTime, getLayerTransformAtTime } from '../keyframes/evaluator';
-import { setSceneLayers, setSceneDuration, registerLayerDrawer } from './registry';
+import { setSceneLayers, setSceneDuration, registerLayerDrawer, getSceneLayers, getSceneLayer } from './registry';
 import { renderShapeLayer } from './shapes';
 import { renderTextLayer, getTextLines } from './text';
 import { renderImageLayer } from './media';
@@ -167,7 +167,9 @@ export function renderSceneAtTime(
   // 3. Render Layers from bottom of stack to top (reverse array so index 0 is foreground)
   for (let i = layers.length - 1; i >= 0; i--) {
     const layer = layers[i];
-    if (!layer.visible || layer.type === 'audio') continue;
+    if (!layer.visible || layer.type === 'audio' || layer.type === 'group') continue;
+    // A hidden parent / group hides everything inside it
+    if (layer.parentId && isHiddenByAncestor(layer)) continue;
     // Check timeline in/out bounds (After Effects style)
     if (typeof layer.startTime === 'number' && time < layer.startTime) continue;
     if (typeof layer.endTime === 'number' && time > layer.endTime) continue;
@@ -386,7 +388,8 @@ export function renderSingleLayerToCanvas(
   onImageLoad?: () => void
 ) {
   setSceneLayers(allLayers);
-  if (!layer.visible) return;
+  if (!layer.visible || layer.type === 'group') return;
+  if (layer.parentId && isHiddenByAncestor(layer)) return;
   if (typeof layer.startTime === 'number' && time < layer.startTime) return;
   if (typeof layer.endTime === 'number' && time > layer.endTime) return;
   const tr = getLayerWorldTransformAtTime(layer, allLayers, time);
@@ -494,10 +497,57 @@ function drawLayerWithTransform(
  * FX) — not its canvas position or parent. Used by cards that display other scene layers.
  */
 function drawLayerIsolated(ctx: CanvasRenderingContext2D, layer: Layer, time: number, totalDuration: number) {
-  if (layer.type === 'audio' || layer.type === 'group') return;
+  if (layer.type === 'audio') return;
   const tr = getLayerTransformAtTime(layer, time);
   if (tr.opacity <= 0.001) return;
+  if (layer.type === 'group') {
+    // Groups draw their children around the group's origin (children use local coordinates)
+    ctx.save();
+    ctx.rotate((tr.rotation * Math.PI) / 180);
+    ctx.scale(tr.scaleX, tr.scaleY);
+    ctx.globalAlpha *= tr.opacity;
+    drawGroupChildren(ctx, layer.id, time, totalDuration, 0);
+    ctx.restore();
+    return;
+  }
   drawLayerWithTransform(ctx, layer, time, totalDuration, { ...tr, x: 0, y: 0 }, undefined, ctx.globalAlpha);
+}
+
+function drawGroupChildren(ctx: CanvasRenderingContext2D, groupId: string, time: number, totalDuration: number, depth: number) {
+  if (depth > 6) return;
+  const all = getSceneLayers();
+  for (let i = all.length - 1; i >= 0; i--) {
+    const child = all[i];
+    if (child.parentId !== groupId || !child.visible || child.type === 'audio') continue;
+    if (typeof child.startTime === 'number' && time < child.startTime) continue;
+    if (typeof child.endTime === 'number' && time > child.endTime) continue;
+    const tr = getLayerTransformAtTime(child, time);
+    if (tr.opacity <= 0.001) continue;
+    if (child.type === 'group') {
+      ctx.save();
+      ctx.translate(tr.x, tr.y);
+      ctx.rotate((tr.rotation * Math.PI) / 180);
+      ctx.scale(tr.scaleX, tr.scaleY);
+      ctx.globalAlpha *= tr.opacity;
+      drawGroupChildren(ctx, child.id, time, totalDuration, depth + 1);
+      ctx.restore();
+    } else {
+      drawLayerWithTransform(ctx, child, time, totalDuration, tr, undefined, ctx.globalAlpha);
+    }
+  }
+}
+
+/** True when any parent up the chain is hidden (hiding a group hides its contents). */
+function isHiddenByAncestor(layer: Layer): boolean {
+  let pid = layer.parentId;
+  let guard = 0;
+  while (pid && guard++ < 32) {
+    const parent = getSceneLayer(pid);
+    if (!parent) return false;
+    if (!parent.visible) return true;
+    pid = parent.parentId;
+  }
+  return false;
 }
 
 registerLayerDrawer(drawLayerIsolated, getLayerDimensions);

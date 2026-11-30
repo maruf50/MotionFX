@@ -96,8 +96,10 @@ const LayerRow = React.memo(function LayerRow({
   filterDropdownRef,
   getLayerIcon,
   actions,
+  depth = 0,
 }: {
   layer: Layer;
+  depth?: number;
   idx: number;
   isSelected: boolean;
   isOverThis: boolean;
@@ -109,7 +111,6 @@ const LayerRow = React.memo(function LayerRow({
 }) {
       const kfCount = countTotalKeyframes(layer);
       const isGroup = layer.type === 'group';
-      const isChild = !!layer.parentId;
 
       return (
         <div
@@ -128,7 +129,7 @@ const LayerRow = React.memo(function LayerRow({
             }
           }}
           className={`group flex items-center justify-between px-2 py-1.5 rounded cursor-pointer border transition relative ${
-            isChild ? 'ml-4' : ''
+            ''
           } ${
             isOverThis ? 'border-t-2 border-t-purple-400' : ''
           } ${
@@ -138,7 +139,10 @@ const LayerRow = React.memo(function LayerRow({
               ? 'bg-[#1b1b21] border-[#292932] hover:border-zinc-600 text-zinc-200'
               : 'bg-[#18181c] border-[#232329] hover:bg-[#1f1f25] hover:border-[#30303a] text-zinc-300 hover:text-white'
           } ${!layer.visible ? 'opacity-50' : ''}`}
-          style={layer.labelColor ? { boxShadow: `inset 3px 0 0 ${layer.labelColor}` } : undefined}
+          style={{
+            marginLeft: depth * 12,
+            ...(layer.labelColor ? { boxShadow: `inset 3px 0 0 ${layer.labelColor}` } : {}),
+          }}
         >
           <div className="flex items-center gap-1.5 min-w-0 pr-1">
             <GripVertical className="w-3 h-3 text-zinc-600 group-hover:text-zinc-400 shrink-0 cursor-grab" />
@@ -739,8 +743,14 @@ export function LayersStackPanel() {
             const selectedSet = new Set(selectedLayerIds);
             return layers.map((layer, idx) => {
               const parentLayer = layer.parentId ? byId.get(layer.parentId) : undefined;
-              // If parent group is collapsed, hide child item
-              if (parentLayer && parentLayer.type === 'group' && parentLayer.expanded === false) return null;
+              // Depth for indentation; hide the row if any ancestor group is collapsed
+              let depth = 0;
+              let collapsed = false;
+              for (let p = parentLayer; p && depth < 12; p = p.parentId ? byId.get(p.parentId) : undefined) {
+                depth++;
+                if (p.type === 'group' && p.expanded === false) collapsed = true;
+              }
+              if (collapsed) return null;
               return (
                 <LayerRow
                   key={layer.id}
@@ -749,6 +759,7 @@ export function LayersStackPanel() {
                   isSelected={selectedSet.has(layer.id) || layer.id === selectedLayerId}
                   isOverThis={dragOverIdx === idx}
                   parentName={parentLayer?.name}
+                  depth={depth}
                   filterMenuOpen={activeFilterMenuLayerId === layer.id}
                   filterDropdownRef={filterDropdownRef}
                   getLayerIcon={getLayerIcon}
