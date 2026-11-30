@@ -32,6 +32,9 @@ export function getInterpolatedValue(layer: Layer, prop: AnimatableProp, t: numb
     if (prop === 'cardProgress') {
       return (layer.cardProgress as number | undefined) ?? 100;
     }
+    if (prop === 'cardFocus') {
+      return (layer.cardFocus as number | undefined) ?? 1;
+    }
     if (prop === 'pathDrawProgress') {
       return (layer.pathDrawProgress as number | undefined) ?? 100;
     }

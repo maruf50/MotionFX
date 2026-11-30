@@ -15,7 +15,13 @@ import {
   Sparkles,
   Maximize2,
 } from 'lucide-react';
-import { useMotion } from '@/context/MotionContext';
+import { useMotion, useLiveTime } from '@/context/MotionContext';
+
+/** Timecode that updates every frame on its own */
+function LiveTimeReadout() {
+  const t = useLiveTime();
+  return <span className="text-white font-bold">{t.toFixed(2).padStart(5, '0')}s</span>;
+}
 
 export function TransportControls() {
   const {
@@ -136,7 +142,7 @@ export function TransportControls() {
 
         {/* Timecode Readout */}
         <div className="font-mono text-xs bg-[#0d0d0f] px-2.5 py-0.5 rounded border border-[#242428] text-zinc-300">
-          <span className="text-white font-bold">{currentTime.toFixed(2).padStart(5, '0')}s</span>
+          <LiveTimeReadout />
           <span className="text-zinc-600"> / </span>
           <span className="text-zinc-400">{duration.toFixed(2).padStart(5, '0')}s</span>
         </div>

@@ -8,6 +8,7 @@ import React, {
   useEffect,
   useCallback,
   useMemo,
+  useSyncExternalStore,
 } from 'react';
 import {
   Layer,
@@ -241,6 +242,12 @@ interface MotionContextType {
 }
 
 const MotionContext = createContext<MotionContextType | null>(null);
+
+interface TimeStore {
+  subscribe: (fn: () => void) => () => void;
+  get: () => number;
+}
+const TimeStoreContext = createContext<TimeStore | null>(null);
 
 const MAX_HISTORY_STEPS = 50;
 
@@ -716,8 +723,46 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
   const exporterRef = useRef<VideoExporter | null>(null);
   const animationFrameRef = useRef<number | null>(null);
   const lastTimeRef = useRef<number>(0);
+  // Live playhead time. Updated every frame without re-rendering React; the
+  // `currentTime` state above is a UI copy that is throttled (and frozen while playing).
   const currentTimeRef = useRef<number>(0);
-  currentTimeRef.current = currentTime;
+  const timeListenersRef = useRef<Set<() => void>>(new Set());
+  const drawFrameRef = useRef<((t: number) => void) | null>(null);
+  const uiTimeTimerRef = useRef<number | null>(null);
+  const isPlayingRef = useRef<boolean>(false);
+  isPlayingRef.current = isPlaying;
+  const publishTime = useCallback((t: number, immediateUi = false) => {
+    currentTimeRef.current = t;
+    timeListenersRef.current.forEach((fn) => fn());
+    drawFrameRef.current?.(t);
+    if (immediateUi) {
+      if (uiTimeTimerRef.current !== null) {
+        window.clearTimeout(uiTimeTimerRef.current);
+        uiTimeTimerRef.current = null;
+      }
+      setCurrentTimeState(t);
+      return;
+    }
+    if (isPlayingRef.current) return; // the UI catches up when playback pauses
+    if (uiTimeTimerRef.current === null) {
+      uiTimeTimerRef.current = window.setTimeout(() => {
+        uiTimeTimerRef.current = null;
+        setCurrentTimeState(currentTimeRef.current);
+      }, 90);
+    }
+  }, []);
+  const timeStore = useMemo(
+    () => ({
+      subscribe: (fn: () => void) => {
+        timeListenersRef.current.add(fn);
+        return () => {
+          timeListenersRef.current.delete(fn);
+        };
+      },
+      get: () => currentTimeRef.current,
+    }),
+    []
+  );
   const triggeredAudioLayersRef = useRef<Set<string>>(new Set());
   const activeAudioHandlesRef = useRef<Array<{ stop: () => void }>>([]);
   const stopAllActiveAudio = useCallback(() => {
@@ -872,13 +917,20 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     [layers, duration, canvasBg, showGuides, selectedLayerId, exportProgress.isExporting, editingTextLayerId]
   );
 
+  drawFrameRef.current = drawCurrentFrame;
+
   const requestRender = useCallback(() => {
-    drawCurrentFrame(currentTime);
-  }, [drawCurrentFrame, currentTime]);
+    drawCurrentFrame(currentTimeRef.current);
+  }, [drawCurrentFrame]);
 
   useEffect(() => {
-    drawCurrentFrame(currentTime);
+    drawCurrentFrame(currentTimeRef.current);
   }, [drawCurrentFrame, currentTime]);
+
+  // When playback stops, sync the UI time copy with the live playhead
+  useEffect(() => {
+    if (!isPlaying) setCurrentTimeState(currentTimeRef.current);
+  }, [isPlaying]);
 
   // Re-render whenever an asynchronous Google Font finishes loading (debounced per frame)
   useEffect(() => {
@@ -903,7 +955,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     (t: number) => {
       triggeredAudioLayersRef.current.clear();
       const clamped = Math.max(0, Math.min(duration, t));
-      setCurrentTimeState(clamped);
+      publishTime(clamped);
     },
     [duration]
   );
@@ -913,12 +965,12 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       const valid = Math.max(0.5, Math.min(300, Math.round(d * 100) / 100 || 5.0));
       pushUndo(true);
       setDurationState(valid);
-      if (currentTime > valid) setCurrentTimeState(valid);
+      if (currentTimeRef.current > valid) publishTime(valid, true);
       try {
         localStorage.setItem('motionfx_duration', valid.toString());
       } catch { }
     },
-    [currentTime, pushUndo]
+    [publishTime, pushUndo]
   );
 
   // Animation Loop for Smooth Playback
@@ -1010,8 +1062,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      currentTimeRef.current = nextTime;
-      setCurrentTimeState(nextTime);
+      publishTime(nextTime);
 
       if (shouldStop) {
         setIsPlaying(false);
@@ -1036,8 +1087,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
   // Playback Controls
   const togglePlay = useCallback(() => {
     if (!isPlaying && currentTimeRef.current >= duration) {
-      currentTimeRef.current = 0;
-      setCurrentTimeState(0);
+      publishTime(0, true);
       triggeredAudioLayersRef.current.clear();
     }
     setIsPlaying((prev) => !prev);
@@ -1047,14 +1097,12 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
 
   const stopPlay = useCallback(() => {
     setIsPlaying(false);
-    currentTimeRef.current = 0;
-    setCurrentTimeState(0);
+    publishTime(0, true);
     triggeredAudioLayersRef.current.clear();
   }, []);
 
   const seekToStart = useCallback(() => {
-    currentTimeRef.current = 0;
-    setCurrentTimeState(0);
+    publishTime(0, true);
     triggeredAudioLayersRef.current.clear();
   }, []);
 
@@ -2022,8 +2070,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     const next = Math.max(0, Math.min(durationRef.current, currentTimeRef.current + direction / fps));
     setIsPlaying(false);
     triggeredAudioLayersRef.current.clear();
-    currentTimeRef.current = next;
-    setCurrentTimeState(next);
+    publishTime(next);
   }, []);
 
   const reorderLayer = useCallback(
@@ -2292,7 +2339,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
           return prev;
         }
 
-        const childWorldTr = getLayerWorldTransformAtTime(child, prev, currentTime);
+        const childWorldTr = getLayerWorldTransformAtTime(child, prev, currentTimeRef.current);
 
         if (!parentId) {
           // Unparent: local becomes world transform so position remains identical
@@ -2316,7 +2363,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
 
         const parent = prev.find((l) => l.id === parentId);
         if (!parent) return prev;
-        const parentWorldTr = getLayerWorldTransformAtTime(parent, prev, currentTime);
+        const parentWorldTr = getLayerWorldTransformAtTime(parent, prev, currentTimeRef.current);
 
         // Convert child world to local coords relative to parent
         const dx = childWorldTr.x - parentWorldTr.x;
@@ -2355,7 +2402,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         });
       });
     },
-    [currentTime, pushUndo]
+    [pushUndo]
   );
 
   const createGroup = useCallback(
@@ -2380,7 +2427,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
           let sumX = 0;
           let sumY = 0;
           members.forEach((m) => {
-            const tr = getLayerWorldTransformAtTime(m, layersRef.current, currentTime);
+            const tr = getLayerWorldTransformAtTime(m, layersRef.current, currentTimeRef.current);
             sumX += tr.x;
             sumY += tr.y;
           });
@@ -2418,7 +2465,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       setLayers((prev) => {
         const updated = prev.map((l) => {
           if (ids.includes(l.id)) {
-            const curWorld = getLayerWorldTransformAtTime(l, prev, currentTime);
+            const curWorld = getLayerWorldTransformAtTime(l, prev, currentTimeRef.current);
             return {
               ...l,
               parentId: groupId,
@@ -2439,7 +2486,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       setSelectedLayerIdsState([groupId]);
       return groupId;
     },
-    [currentTime, pushUndo]
+    [pushUndo]
   );
 
   const addLayersToGroup = useCallback(
@@ -2464,7 +2511,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         const targetGroup = prev.find((l) => l.id === groupId && l.type === 'group');
         if (!targetGroup) return prev;
 
-        const groupWorldTr = getLayerWorldTransformAtTime(targetGroup, prev, currentTime);
+        const groupWorldTr = getLayerWorldTransformAtTime(targetGroup, prev, currentTimeRef.current);
 
         const updated = prev.map((l) => {
           // Do not group the group into itself, or if not in ids, or if circular loop
@@ -2474,7 +2521,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
 
           if (l.parentId === groupId) return l;
 
-          const childWorldTr = getLayerWorldTransformAtTime(l, prev, currentTime);
+          const childWorldTr = getLayerWorldTransformAtTime(l, prev, currentTimeRef.current);
 
           const dx = childWorldTr.x - groupWorldTr.x;
           const dy = childWorldTr.y - groupWorldTr.y;
@@ -2517,7 +2564,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       setSelectedLayerId(groupId);
       setSelectedLayerIdsState([groupId]);
     },
-    [currentTime, pushUndo]
+    [pushUndo]
   );
 
   const removeLayersFromGroup = useCallback(
@@ -2539,7 +2586,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         return prev.map((l) => {
           if (!ids.includes(l.id) || !l.parentId) return l;
 
-          const childWorldTr = getLayerWorldTransformAtTime(l, prev, currentTime);
+          const childWorldTr = getLayerWorldTransformAtTime(l, prev, currentTimeRef.current);
 
           return {
             ...l,
@@ -2558,7 +2605,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         });
       });
     },
-    [currentTime, pushUndo]
+    [pushUndo]
   );
 
   const ungroupLayer = useCallback(
@@ -2569,7 +2616,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
           .filter((l) => l.id !== groupId)
           .map((l) => {
             if (l.parentId === groupId || l.groupId === groupId) {
-              const worldTr = getLayerWorldTransformAtTime(l, prev, currentTime);
+              const worldTr = getLayerWorldTransformAtTime(l, prev, currentTimeRef.current);
               return {
                 ...l,
                 parentId: null,
@@ -2591,7 +2638,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         setSelectedLayerId(null);
       }
     },
-    [currentTime, pushUndo]
+    [pushUndo]
   );
 
   const toggleGroupExpand = useCallback((groupId: string) => {
@@ -2648,7 +2695,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       let maxY = -Infinity;
 
       targetLayers.forEach((layer) => {
-        const tr = getLayerWorldTransformAtTime(layer, layersRef.current, currentTime);
+        const tr = getLayerWorldTransformAtTime(layer, layersRef.current, currentTimeRef.current);
         const w = Math.max(20, (layer.width || 100) * Math.abs(tr.scaleX));
         const h = Math.max(20, (layer.height || 100) * Math.abs(tr.scaleY));
         const hw = w / 2;
@@ -2686,7 +2733,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       for (let i = layersRef.current.length - 1; i >= 0; i--) {
         const lyr = layersRef.current[i];
         if (targetIds.includes(lyr.id) && lyr.visible) {
-          renderSingleLayerToCanvas(offCtx, lyr, layersRef.current, currentTime, duration);
+          renderSingleLayerToCanvas(offCtx, lyr, layersRef.current, currentTimeRef.current, duration);
         }
       }
 
@@ -2728,7 +2775,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       setSelectedLayerId(mergedLayer.id);
       setSelectedLayerIdsState([mergedLayer.id]);
     },
-    [currentTime, duration, pushUndo]
+    [duration, pushUndo]
   );
 
   const addCustomPenShape = useCallback(() => {
@@ -2746,13 +2793,13 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
           if (l.id !== layerId) return l;
 
           if (isAutoKeyframe) {
-            return setOrUpdateKeyframe(l, prop, currentTime, value);
+            return setOrUpdateKeyframe(l, prop, currentTimeRef.current, value);
           }
 
           // Auto keyframe is OFF:
           // Check if there is an existing keyframe at currentTime (within 0.04s)
           const kfs = l.keyframes?.[prop] || [];
-          const existingIdx = kfs.findIndex((k) => Math.abs(k.time - currentTime) < 0.04);
+          const existingIdx = kfs.findIndex((k) => Math.abs(k.time - currentTimeRef.current) < 0.04);
           if (existingIdx !== -1) {
             const updatedKfs = [...kfs];
             updatedKfs[existingIdx] = { ...updatedKfs[existingIdx], value };
@@ -2769,7 +2816,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
           // If this property has keyframes elsewhere, updating the value at this timestamp
           // must record a keyframe at currentTime so getInterpolatedValue reflects the new value
           if (kfs.length > 0) {
-            return setOrUpdateKeyframe(l, prop, currentTime, value);
+            return setOrUpdateKeyframe(l, prop, currentTimeRef.current, value);
           }
 
           // No keyframes exist for this property: update base value without creating a keyframe
@@ -2780,7 +2827,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         })
       );
     },
-    [currentTime, isAutoKeyframe, pushUndo]
+    [isAutoKeyframe, pushUndo]
   );
 
   const toggleKeyframe = useCallback(
@@ -2790,17 +2837,17 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         prev.map((layer) => {
           if (layer.id !== layerId) return layer;
           const kfs = layer.keyframes?.[prop] || [];
-          const idx = kfs.findIndex((k) => Math.abs(k.time - currentTime) < 0.04);
+          const idx = kfs.findIndex((k) => Math.abs(k.time - currentTimeRef.current) < 0.04);
           if (idx !== -1) {
             return removeKeyframeAtIndex(layer, prop, idx);
           } else {
-            const currentVal = getInterpolatedValue(layer, prop, currentTime);
-            return setOrUpdateKeyframe(layer, prop, currentTime, currentVal);
+            const currentVal = getInterpolatedValue(layer, prop, currentTimeRef.current);
+            return setOrUpdateKeyframe(layer, prop, currentTimeRef.current, currentVal);
           }
         })
       );
     },
-    [currentTime, pushUndo]
+    [pushUndo]
   );
 
   const addStartAndEndKeyframes = useCallback(
@@ -2832,43 +2879,43 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         prev.map((layer) => {
           if (layer.id !== layerId) return layer;
           // Use raw keyframed values (not fade/scale/slide/wiggle modulated) so transitions never get baked in
-          const tr = getBaseTransformAtTime(layer, currentTime);
+          const tr = getBaseTransformAtTime(layer, currentTimeRef.current);
           let updated = layer;
           (['x', 'y', 'scaleX', 'scaleY', 'rotation', 'opacity'] as const).forEach(
             (p) => {
-              updated = setOrUpdateKeyframe(updated, p, currentTime, tr[p]);
+              updated = setOrUpdateKeyframe(updated, p, currentTimeRef.current, tr[p]);
             }
           );
           if (layer.shapeType === 'bar') {
-            const barVal = getInterpolatedValue(layer, 'barPercentage', currentTime);
-            updated = setOrUpdateKeyframe(updated, 'barPercentage', currentTime, barVal);
+            const barVal = getInterpolatedValue(layer, 'barPercentage', currentTimeRef.current);
+            updated = setOrUpdateKeyframe(updated, 'barPercentage', currentTimeRef.current, barVal);
           } else if (layer.shapeType === 'pathDraw') {
-            const pdVal = getInterpolatedValue(layer, 'pathDrawProgress', currentTime);
-            updated = setOrUpdateKeyframe(updated, 'pathDrawProgress', currentTime, pdVal);
+            const pdVal = getInterpolatedValue(layer, 'pathDrawProgress', currentTimeRef.current);
+            updated = setOrUpdateKeyframe(updated, 'pathDrawProgress', currentTimeRef.current, pdVal);
           } else if (layer.shapeType === 'array') {
-            const arrVal = getInterpolatedValue(layer, 'arrayProgress', currentTime);
-            updated = setOrUpdateKeyframe(updated, 'arrayProgress', currentTime, arrVal);
+            const arrVal = getInterpolatedValue(layer, 'arrayProgress', currentTimeRef.current);
+            updated = setOrUpdateKeyframe(updated, 'arrayProgress', currentTimeRef.current, arrVal);
           } else if (layer.shapeType === 'cursor') {
-            const curVal = getInterpolatedValue(layer, 'cursorProgress', currentTime);
-            updated = setOrUpdateKeyframe(updated, 'cursorProgress', currentTime, curVal);
+            const curVal = getInterpolatedValue(layer, 'cursorProgress', currentTimeRef.current);
+            updated = setOrUpdateKeyframe(updated, 'cursorProgress', currentTimeRef.current, curVal);
           } else if (layer.shapeType === 'branching') {
-            const brVal = getInterpolatedValue(layer, 'branchGrowth', currentTime);
-            updated = setOrUpdateKeyframe(updated, 'branchGrowth', currentTime, brVal);
+            const brVal = getInterpolatedValue(layer, 'branchGrowth', currentTimeRef.current);
+            updated = setOrUpdateKeyframe(updated, 'branchGrowth', currentTimeRef.current, brVal);
           } else if (layer.shapeType === 'pathFollower') {
-            const fVal = getInterpolatedValue(layer, 'followerProgress', currentTime);
-            updated = setOrUpdateKeyframe(updated, 'followerProgress', currentTime, fVal);
+            const fVal = getInterpolatedValue(layer, 'followerProgress', currentTimeRef.current);
+            updated = setOrUpdateKeyframe(updated, 'followerProgress', currentTimeRef.current, fVal);
           } else if (layer.shapeType === 'card') {
-            const cVal = getInterpolatedValue(layer, 'cardProgress', currentTime);
-            updated = setOrUpdateKeyframe(updated, 'cardProgress', currentTime, cVal);
+            const cVal = getInterpolatedValue(layer, 'cardProgress', currentTimeRef.current);
+            updated = setOrUpdateKeyframe(updated, 'cardProgress', currentTimeRef.current, cVal);
           } else if (layer.shapeType === 'button') {
-            const bVal = getInterpolatedValue(layer, 'buttonProgress', currentTime);
-            updated = setOrUpdateKeyframe(updated, 'buttonProgress', currentTime, bVal);
+            const bVal = getInterpolatedValue(layer, 'buttonProgress', currentTimeRef.current);
+            updated = setOrUpdateKeyframe(updated, 'buttonProgress', currentTimeRef.current, bVal);
           }
           return updated;
         })
       );
     },
-    [currentTime, pushUndo]
+    [pushUndo]
   );
 
   const selectKeyframe = useCallback(
@@ -2978,12 +3025,12 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       setLayers((prev) =>
         prev.map((l) => {
           if (l.id !== layerId) return l;
-          const cur = getBaseTransformAtTime(l, currentTime);
+          const cur = getBaseTransformAtTime(l, currentTimeRef.current);
           // Bake the current value of every other animated property before clearing its track
           const baked: Record<string, number> = {};
           (Object.keys(l.keyframes || {}) as AnimatableProp[]).forEach((prop) => {
             if ((l.keyframes[prop]?.length ?? 0) > 0) {
-              baked[prop] = getInterpolatedValue(l, prop, currentTime);
+              baked[prop] = getInterpolatedValue(l, prop, currentTimeRef.current);
             }
           });
           return {
@@ -3002,7 +3049,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       setSelectedKeyframe(null);
       setSelectedKeyframes([]);
     },
-    [currentTime, pushUndo]
+    [pushUndo]
   );
 
   const moveKeyframeTime = useCallback(
@@ -3077,27 +3124,47 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
   // saved project with the empty default composition on every page load.
   const [isHydrated, setIsHydrated] = useState<boolean>(false);
 
-  // Sync layers & settings to active composition
+  // Sync layers & settings to the active composition and persist them.
+  // Debounced: serializing every layer (including embedded images) on each drag
+  // move was a major source of lag, so we write once edits settle.
+  const persistTimerRef = useRef<number | null>(null);
+  const flushPersistRef = useRef<() => void>(() => {});
   useEffect(() => {
     if (!isHydrated) return;
-    const activeId = activeCompIdRef.current;
-    // Never persist a composition list that doesn't contain the active composition —
-    // that state is inconsistent (e.g. mid hot-reload) and writing it would delete the user's work.
-    if (!compositionsRef.current.some((c) => c.id === activeId)) return;
-    const updated = compositionsRef.current.map((c) =>
-      c.id === activeId ? { ...c, layers, duration, canvasBg } : c
-    );
-    compositionsRef.current = updated;
-    // Keep React state in sync so the per-render `compositionsRef.current = compositions`
-    // assignment can't roll the ref back to stale layers.
-    setCompositions(updated);
-    if (typeof window !== 'undefined') {
+    const flush = () => {
+      persistTimerRef.current = null;
+      const activeId = activeCompIdRef.current;
+      // Never persist a composition list that doesn't contain the active composition —
+      // that state is inconsistent (e.g. mid hot-reload) and writing it would delete the user's work.
+      if (!compositionsRef.current.some((c) => c.id === activeId)) return;
+      const updated = compositionsRef.current.map((c) =>
+        c.id === activeId ? { ...c, layers: layersRef.current, duration: durationRef.current, canvasBg: canvasBgRef.current } : c
+      );
+      compositionsRef.current = updated;
+      // Keep React state in sync so the per-render `compositionsRef.current = compositions`
+      // assignment can't roll the ref back to stale layers.
+      setCompositions(updated);
       try {
-        localStorage.setItem('motionfx_scene_layers', JSON.stringify(layers));
+        localStorage.setItem('motionfx_scene_layers', JSON.stringify(layersRef.current));
         localStorage.setItem('motionfx_compositions', JSON.stringify(updated));
       } catch { }
-    }
+    };
+    flushPersistRef.current = flush;
+    if (persistTimerRef.current !== null) window.clearTimeout(persistTimerRef.current);
+    persistTimerRef.current = window.setTimeout(flush, 400);
   }, [layers, duration, canvasBg, isHydrated]);
+
+  // Never lose the last edits when the tab closes
+  useEffect(() => {
+    const onUnload = () => {
+      if (persistTimerRef.current !== null) {
+        window.clearTimeout(persistTimerRef.current);
+        flushPersistRef.current();
+      }
+    };
+    window.addEventListener('beforeunload', onUnload);
+    return () => window.removeEventListener('beforeunload', onUnload);
+  }, []);
 
   const switchComposition = useCallback(
     (targetId: string) => {
@@ -3130,7 +3197,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         setCanvasResolutionState(targetComp.resolution);
         canvasResolutionRef.current = targetComp.resolution;
       }
-      setCurrentTimeState(0);
+      publishTime(0, true);
       setSelectedLayerId(targetComp.layers[0]?.id || null);
       setSelectedLayerIdsState([]);
       setSelectedKeyframe(null);
@@ -3175,7 +3242,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       setLayers([]);
       setDurationState(5.0);
       setCanvasBg('#090b10');
-      setCurrentTimeState(0);
+      publishTime(0, true);
       setSelectedLayerId(null);
       setSelectedLayerIdsState([]);
       setSelectedKeyframe(null);
@@ -3190,7 +3257,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       const currentComps = compositionsRef.current;
       if (currentComps.length <= 1) {
         setLayers([]);
-        setCurrentTimeState(0);
+        publishTime(0, true);
         setSelectedLayerId(null);
         return;
       }
@@ -3208,7 +3275,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         setLayers(nextActive.layers || []);
         setDurationState(nextActive.duration || 5.0);
         setCanvasBg(nextActive.canvasBg || '#090b10');
-        setCurrentTimeState(0);
+        publishTime(0, true);
         setSelectedLayerId(nextActive.layers[0]?.id || null);
         persistCompositions(nextComps, nextActive.id);
       } else {
@@ -3297,7 +3364,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         setLayers(newLayers);
         setDurationState(tmpl.duration);
         setCanvasBg(tmpl.canvasBg);
-        setCurrentTimeState(0);
+        publishTime(0, true);
         setSelectedLayerId(newLayers[0]?.id || null);
         setSelectedKeyframe(null);
 
@@ -3308,7 +3375,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         setLayers(newLayers);
         setSelectedLayerId(newLayers[0]?.id || null);
         setSelectedKeyframe(null);
-        setCurrentTimeState(0);
+        publishTime(0, true);
       }
     },
     [pausePlay, pushUndo, layers, duration, canvasBg, switchComposition, persistCompositions]
@@ -3531,7 +3598,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     setLayers([]);
     setSelectedLayerId(null);
     setSelectedKeyframe(null);
-    setCurrentTimeState(0);
+    publishTime(0, true);
   }, [pausePlay, pushUndo]);
 
   // Video Export (Supports 60 FPS, 120 FPS, and Custom Framerates)
@@ -3577,7 +3644,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
             totalSec: duration,
             fps: targetFps,
           });
-          setCurrentTimeState(0);
+          publishTime(0, true);
         },
         onError: (err) => {
           console.error('Export error:', err);
@@ -3982,18 +4049,12 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     setLayers(initialLayers);
     setSelectedLayerId(selectedId);
     setSelectedKeyframe(null);
-    setCurrentTimeState(0);
+    publishTime(0, true);
     localStorage.setItem('motionfx_scene_layers', JSON.stringify(initialLayers));
     setIsHydrated(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Save layers whenever changed
-  useEffect(() => {
-    if (typeof window !== 'undefined' && layers.length > 0) {
-      localStorage.setItem('motionfx_scene_layers', JSON.stringify(layers));
-    }
-  }, [layers]);
 
   return (
     <MotionContext.Provider
@@ -4125,9 +4186,20 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         requestRender,
       }}
     >
-      {children}
+      <TimeStoreContext.Provider value={timeStore}>{children}</TimeStoreContext.Provider>
     </MotionContext.Provider>
   );
+}
+
+/**
+ * Live playhead time, updated every frame (including during playback) without
+ * re-rendering the rest of the app. Use for the playhead, time readouts and other
+ * cheap components; `useMotion().currentTime` is a throttled copy that freezes while playing.
+ */
+export function useLiveTime(): number {
+  const store = useContext(TimeStoreContext);
+  if (!store) throw new Error('useLiveTime must be used within a MotionProvider');
+  return useSyncExternalStore(store.subscribe, store.get, () => 0);
 }
 
 export function useMotion(): MotionContextType {

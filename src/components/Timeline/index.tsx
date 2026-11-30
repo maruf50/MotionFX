@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
-import { useMotion } from '@/context/MotionContext';
+import { useMotion, useLiveTime } from '@/context/MotionContext';
 import { TransportControls } from './TransportControls';
 import { TimeRuler } from './TimeRuler';
 import { TimelineTracks } from './TimelineTracks';
@@ -10,9 +10,34 @@ interface TimelineProps {
   height?: number;
 }
 
+/** Playhead line driven by the live time store — re-renders alone, every frame. */
+const LivePlayhead = React.memo(function LivePlayhead({
+  duration,
+  onHandleMouseDown,
+}: {
+  duration: number;
+  onHandleMouseDown: (e: React.MouseEvent) => void;
+}) {
+  const t = useLiveTime();
+  const pct = Math.min(100, Math.max(0, (t / Math.max(0.001, duration)) * 100));
+  return (
+    <div
+      className="absolute top-0 bottom-0 w-[2px] bg-purple-500 shadow-[0_0_8px_rgba(168,85,247,0.7)] z-40 pointer-events-none"
+      style={{ left: `calc(16rem + (100% - 16rem) * ${pct / 100})` }}
+    >
+      <div
+        onMouseDown={onHandleMouseDown}
+        title="Drag playhead to scrub timeline in realtime"
+        className="w-4 h-5 -ml-[7px] bg-purple-600 hover:bg-purple-500 rounded-b-sm flex items-center justify-center shadow-lg shadow-purple-950/60 cursor-ew-resize pointer-events-auto hover:scale-110 transition-transform"
+      >
+        <div className="w-1 h-2.5 bg-white/95 rounded-full pointer-events-none"></div>
+      </div>
+    </div>
+  );
+});
+
 export function Timeline({ height }: TimelineProps) {
   const {
-    currentTime,
     duration,
     togglePlay,
     pausePlay,
@@ -231,8 +256,6 @@ export function Timeline({ height }: TimelineProps) {
     selectLayer,
   ]);
 
-  const playheadPct = Math.min(100, Math.max(0, (currentTime / duration) * 100));
-
   return (
     <section
       style={height ? { height: `${height}px` } : undefined}
@@ -291,22 +314,8 @@ export function Timeline({ height }: TimelineProps) {
             <TimelineTracks />
           </div>
 
-          {/* Purple Playhead Indicator Line (Realtime cursor follow) */}
-          <div
-            className="absolute top-0 bottom-0 w-[2px] bg-purple-500 shadow-[0_0_8px_rgba(168,85,247,0.7)] z-40 pointer-events-none"
-            style={{
-              left: `calc(16rem + (100% - 16rem) * ${playheadPct / 100})`,
-            }}
-          >
-            {/* Playhead Scrubber Top Handle */}
-            <div
-              onMouseDown={handlePlayheadMouseDown}
-              title="Drag playhead to scrub timeline in realtime"
-              className="w-4 h-5 -ml-[7px] bg-purple-600 hover:bg-purple-500 rounded-b-sm flex items-center justify-center shadow-lg shadow-purple-950/60 cursor-ew-resize pointer-events-auto hover:scale-110 transition-transform"
-            >
-              <div className="w-1 h-2.5 bg-white/95 rounded-full pointer-events-none"></div>
-            </div>
-          </div>
+          {/* Purple Playhead Indicator Line (follows the live time without re-rendering the timeline) */}
+          <LivePlayhead duration={duration} onHandleMouseDown={handlePlayheadMouseDown} />
         </div>
       </div>
     </section>

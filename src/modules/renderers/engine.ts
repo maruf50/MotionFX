@@ -1,5 +1,6 @@
 import { Layer, TransformState } from '@/types/motion';
-import { getLayerWorldTransformAtTime } from '../keyframes/evaluator';
+import { getLayerWorldTransformAtTime, getLayerTransformAtTime } from '../keyframes/evaluator';
+import { setSceneLayers, setSceneDuration, registerLayerDrawer } from './registry';
 import { renderShapeLayer } from './shapes';
 import { renderTextLayer, getTextLines } from './text';
 import { renderImageLayer } from './media';
@@ -124,6 +125,8 @@ export function renderSceneAtTime(
   totalDuration: number,
   options: RenderOptions
 ) {
+  setSceneLayers(layers);
+  setSceneDuration(totalDuration);
   // 1. Background
   ctx.save();
   ctx.fillStyle = resolveColorOrGradient(ctx, options.canvasBg || '#090b10', 0, 0, canvasWidth, canvasHeight);
@@ -382,6 +385,7 @@ export function renderSingleLayerToCanvas(
   totalDuration: number = 5,
   onImageLoad?: () => void
 ) {
+  setSceneLayers(allLayers);
   if (!layer.visible) return;
   if (typeof layer.startTime === 'number' && time < layer.startTime) return;
   if (typeof layer.endTime === 'number' && time > layer.endTime) return;
@@ -484,3 +488,16 @@ function drawLayerWithTransform(
 
   ctx.restore();
 }
+
+/**
+ * Draws a layer at the current origin using only its own animation (scale, rotation, opacity,
+ * FX) — not its canvas position or parent. Used by cards that display other scene layers.
+ */
+function drawLayerIsolated(ctx: CanvasRenderingContext2D, layer: Layer, time: number, totalDuration: number) {
+  if (layer.type === 'audio' || layer.type === 'group') return;
+  const tr = getLayerTransformAtTime(layer, time);
+  if (tr.opacity <= 0.001) return;
+  drawLayerWithTransform(ctx, layer, time, totalDuration, { ...tr, x: 0, y: 0 }, undefined, ctx.globalAlpha);
+}
+
+registerLayerDrawer(drawLayerIsolated, getLayerDimensions);

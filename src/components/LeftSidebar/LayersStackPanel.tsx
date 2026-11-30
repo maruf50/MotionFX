@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useLayoutEffect } from 'react';
 import {
   ArrowUp,
   ArrowDown,
@@ -49,6 +49,267 @@ import {
 import { useMotion } from '@/context/MotionContext';
 import { Layer, LayerFilterType } from '@/types/motion';
 import { countTotalKeyframes } from '@/modules/keyframes/evaluator';
+
+function getLayerIcon(layer: Layer): React.ReactNode {
+  if (layer.type === 'group') {
+    return layer.expanded !== false ? (
+      <FolderOpen className="w-3.5 h-3.5 text-purple-400" />
+    ) : (
+      <Folder className="w-3.5 h-3.5 text-purple-400" />
+    );
+  }
+  if (layer.type === 'text') return <Type className="w-3.5 h-3.5 text-zinc-300" />;
+  if (layer.type === 'image') return <ImageIcon className="w-3.5 h-3.5 text-zinc-300" />;
+  if (layer.type === 'audio') return <Volume2 className="w-3.5 h-3.5 text-pink-400" />;
+  if (layer.shapeType === 'bar') return <Percent className="w-3.5 h-3.5 text-purple-400" />;
+  if (layer.shapeType === 'branching') return <GitBranch className="w-3.5 h-3.5 text-purple-400" />;
+  if (layer.shapeType === 'pathFollower') return <Route className="w-3.5 h-3.5 text-purple-400" />;
+  if (layer.shapeType === 'line') return <Minus className="w-3.5 h-3.5 text-zinc-300" />;
+  if (layer.shapeType === 'rect') return <Square className="w-3.5 h-3.5 text-zinc-300" />;
+  if (layer.shapeType === 'circle') return <Circle className="w-3.5 h-3.5 text-zinc-300" />;
+  if (layer.shapeType === 'star') return <Star className="w-3.5 h-3.5 text-zinc-300" />;
+  if (layer.shapeType === 'polygon') return <Hexagon className="w-3.5 h-3.5 text-zinc-300" />;
+  return <Minus className="w-3.5 h-3.5 text-zinc-300 rotate-45" />;
+}
+
+
+interface LayerRowActions {
+  select: (id: string, multi?: boolean, range?: boolean) => void;
+  dragStart: (e: React.DragEvent, index: number, layer: Layer) => void;
+  dragOver: (e: React.DragEvent, index: number) => void;
+  drop: (e: React.DragEvent, index: number) => void;
+  toggleGroupExpand: (id: string) => void;
+  toggleFilterMenu: (id: string) => void;
+  setFilter: (layer: Layer, type: LayerFilterType) => void;
+  toggleLock: (id: string) => void;
+  toggleVisibility: (id: string) => void;
+}
+
+/** One row in the layer stack. Memoized so editing one layer doesn't re-render all the others. */
+const LayerRow = React.memo(function LayerRow({
+  layer,
+  idx,
+  isSelected,
+  isOverThis,
+  parentName,
+  filterMenuOpen,
+  filterDropdownRef,
+  getLayerIcon,
+  actions,
+}: {
+  layer: Layer;
+  idx: number;
+  isSelected: boolean;
+  isOverThis: boolean;
+  parentName?: string;
+  filterMenuOpen: boolean;
+  filterDropdownRef: React.RefObject<HTMLDivElement | null>;
+  getLayerIcon: (layer: Layer) => React.ReactNode;
+  actions: LayerRowActions;
+}) {
+      const kfCount = countTotalKeyframes(layer);
+      const isGroup = layer.type === 'group';
+      const isChild = !!layer.parentId;
+
+      return (
+        <div
+          key={layer.id}
+          draggable
+          onDragStart={(e) => actions.dragStart(e, idx, layer)}
+          onDragOver={(e) => actions.dragOver(e, idx)}
+          onDrop={(e) => actions.drop(e, idx)}
+          onClick={(e) => {
+            if (e.ctrlKey || e.metaKey) {
+              actions.select(layer.id, true);
+            } else if (e.shiftKey) {
+              actions.select(layer.id, false, true);
+            } else {
+              actions.select(layer.id);
+            }
+          }}
+          className={`group flex items-center justify-between px-2 py-1.5 rounded cursor-pointer border transition relative ${
+            isChild ? 'ml-4' : ''
+          } ${
+            isOverThis ? 'border-t-2 border-t-purple-400' : ''
+          } ${
+            isSelected
+              ? 'bg-violet-500/[0.12] border-violet-400/60 text-white shadow-sm shadow-violet-950/30'
+              : isGroup
+              ? 'bg-[#1b1b21] border-[#292932] hover:border-zinc-600 text-zinc-200'
+              : 'bg-[#18181c] border-[#232329] hover:bg-[#1f1f25] hover:border-[#30303a] text-zinc-300 hover:text-white'
+          } ${!layer.visible ? 'opacity-50' : ''}`}
+          style={layer.labelColor ? { boxShadow: `inset 3px 0 0 ${layer.labelColor}` } : undefined}
+        >
+          <div className="flex items-center gap-1.5 min-w-0 pr-1">
+            <GripVertical className="w-3 h-3 text-zinc-600 group-hover:text-zinc-400 shrink-0 cursor-grab" />
+
+            {/* Multi-Selection Checkbox */}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                actions.select(layer.id, true);
+              }}
+              className={`p-0.5 rounded transition shrink-0 ${
+                isSelected
+                  ? 'text-purple-400'
+                  : 'text-zinc-600 hover:text-zinc-400 opacity-40 group-hover:opacity-100'
+              }`}
+              title={isSelected ? 'Deselect layer' : 'Add to selection (Ctrl+Click)'}
+            >
+              {isSelected ? (
+                <CheckSquare className="w-3.5 h-3.5 text-purple-400" />
+              ) : (
+                <Square className="w-3.5 h-3.5" />
+              )}
+            </button>
+
+            {isGroup && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  actions.toggleGroupExpand(layer.id);
+                }}
+                className="p-0.5 text-zinc-400 hover:text-white shrink-0"
+                title={layer.expanded !== false ? 'Collapse group' : 'Expand group'}
+              >
+                {layer.expanded !== false ? (
+                  <ChevronDown className="w-3 h-3" />
+                ) : (
+                  <ChevronRight className="w-3 h-3" />
+                )}
+              </button>
+            )}
+
+            <span className="shrink-0">{getLayerIcon(layer)}</span>
+
+            <div className="min-w-0 flex flex-col">
+              <span className="text-xs font-medium truncate">{layer.name}</span>
+              {parentName && (
+                <span className="text-[9px] text-purple-400/80 flex items-center gap-0.5 font-mono">
+                  <LinkIcon className="w-2.5 h-2.5" />
+                  <span className="truncate">↳ {parentName}</span>
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0">
+            {/* Active Filter Badge */}
+            {layer.filterType && layer.filterType !== 'none' && (
+              <span
+                className="text-[9px] px-1 py-0.2 rounded font-mono font-bold uppercase bg-zinc-800 text-zinc-300 border border-zinc-700 shrink-0"
+                title={`Active Filter: ${layer.filterType}`}
+              >
+                {layer.filterType === 'blackAndWhite' ? 'B&W' : layer.filterType}
+              </span>
+            )}
+
+            {/* Quick Filter Menu Trigger */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  actions.toggleFilterMenu(layer.id);
+                }}
+                className={`text-xs p-1 rounded transition cursor-pointer ${
+                  layer.filterType && layer.filterType !== 'none'
+                    ? 'text-zinc-200 hover:text-white'
+                    : 'text-zinc-500 hover:text-zinc-300'
+                }`}
+                title="Layer FX Filter"
+              >
+                <Wand2 className="w-3 h-3" />
+              </button>
+
+              {filterMenuOpen && (
+                <div
+                  ref={filterDropdownRef}
+                  onClick={(e) => e.stopPropagation()}
+                  className="absolute right-0 top-6 z-50 w-40 bg-[#16161a] border border-[#2c2c36] rounded-md shadow-2xl p-1 space-y-0.5 text-xs text-zinc-300 select-none animate-in fade-in"
+                >
+                  <div className="px-2 py-1 text-[10px] font-semibold text-zinc-500 uppercase tracking-wider border-b border-[#242428] mb-1">
+                    Layer Filter FX
+                  </div>
+                  {[
+                    { type: 'none', label: 'None (Clear)', Icon: Ban },
+                    { type: 'blur', label: 'Blur', Icon: Droplets },
+                    { type: 'glow', label: 'Glow', Icon: Sparkles },
+                    { type: 'wave', label: 'Wave', Icon: Waves },
+                    { type: 'blackAndWhite', label: 'Black & White', Icon: Contrast },
+                    { type: 'glitch', label: 'Glitch', Icon: Zap },
+                    { type: 'noise', label: 'Noise', Icon: Tv },
+                    { type: 'shatter', label: 'Shatter', Icon: Boxes },
+                    { type: 'wobble', label: 'Wobble', Icon: Activity },
+                  ].map((f) => {
+                    const isCurrent = (layer.filterType || 'none') === f.type;
+                    const FilterItemIcon = f.Icon;
+                    return (
+                      <button
+                        key={f.type}
+                        type="button"
+                        onClick={() => {
+                          actions.setFilter(layer, f.type as LayerFilterType);
+                        }}
+                        className={`w-full text-left px-2 py-1 rounded flex items-center justify-between text-[11px] transition ${
+                          isCurrent
+                            ? 'bg-zinc-800 text-white font-semibold'
+                            : 'hover:bg-[#202028] text-zinc-400 hover:text-zinc-200'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          <FilterItemIcon className={`w-3.5 h-3.5 ${isCurrent ? 'text-white' : 'text-zinc-400'}`} />
+                          <span>{f.label}</span>
+                        </span>
+                        {isCurrent && (
+                          <Check className="w-3 h-3 text-white" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <span
+              className="text-[9px] font-mono px-1 py-0.5 rounded bg-[#111113] text-zinc-400 border border-[#25252b]"
+              title={`${kfCount} Keyframes on this layer`}
+            >
+              {kfCount}♦
+            </span>
+
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                actions.toggleLock(layer.id);
+              }}
+              className={`text-xs p-1 cursor-pointer transition ${
+                layer.locked ? 'text-amber-300' : 'text-zinc-600 opacity-0 group-hover:opacity-100 hover:text-white'
+              }`}
+              title={layer.locked ? 'Unlock Layer' : 'Lock Layer (prevents canvas selection & dragging)'}
+            >
+              {layer.locked ? <Lock className="w-3 h-3" /> : <LockOpen className="w-3 h-3" />}
+            </button>
+
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                actions.toggleVisibility(layer.id);
+              }}
+              className="text-xs p-1 text-zinc-400 hover:text-white cursor-pointer"
+              title={layer.visible ? 'Hide Layer' : 'Show Layer'}
+            >
+              {layer.visible ? (
+                <Eye className="w-3 h-3" />
+              ) : (
+                <EyeOff className="w-3 h-3 text-zinc-600" />
+              )}
+            </button>
+          </div>
+        </div>
+      );
+});
 
 export function LayersStackPanel() {
   const {
@@ -130,28 +391,6 @@ export function LayersStackPanel() {
       ? [selectedLayerId]
       : [];
 
-  const getLayerIcon = (layer: Layer) => {
-    if (layer.type === 'group') {
-      return layer.expanded !== false ? (
-        <FolderOpen className="w-3.5 h-3.5 text-purple-400" />
-      ) : (
-        <Folder className="w-3.5 h-3.5 text-purple-400" />
-      );
-    }
-    if (layer.type === 'text') return <Type className="w-3.5 h-3.5 text-zinc-300" />;
-    if (layer.type === 'image') return <ImageIcon className="w-3.5 h-3.5 text-zinc-300" />;
-    if (layer.type === 'audio') return <Volume2 className="w-3.5 h-3.5 text-pink-400" />;
-    if (layer.shapeType === 'bar') return <Percent className="w-3.5 h-3.5 text-purple-400" />;
-    if (layer.shapeType === 'branching') return <GitBranch className="w-3.5 h-3.5 text-purple-400" />;
-    if (layer.shapeType === 'pathFollower') return <Route className="w-3.5 h-3.5 text-purple-400" />;
-    if (layer.shapeType === 'line') return <Minus className="w-3.5 h-3.5 text-zinc-300" />;
-    if (layer.shapeType === 'rect') return <Square className="w-3.5 h-3.5 text-zinc-300" />;
-    if (layer.shapeType === 'circle') return <Circle className="w-3.5 h-3.5 text-zinc-300" />;
-    if (layer.shapeType === 'star') return <Star className="w-3.5 h-3.5 text-zinc-300" />;
-    if (layer.shapeType === 'polygon') return <Hexagon className="w-3.5 h-3.5 text-zinc-300" />;
-    return <Minus className="w-3.5 h-3.5 text-zinc-300 rotate-45" />;
-  };
-
   const handleDragStart = (e: React.DragEvent, index: number, layer: Layer) => {
     setDraggedIdx(index);
     e.dataTransfer.setData('text/plain', layer.id);
@@ -206,6 +445,39 @@ export function LayersStackPanel() {
   };
 
   const isAllSelected = layers.length > 0 && selectedLayerIds.length === layers.length;
+
+  // Latest handlers, exposed to memoized rows through stable proxies
+  const implRef = useRef<LayerRowActions | null>(null);
+  useLayoutEffect(() => {
+    implRef.current = {
+      select: selectLayer,
+      dragStart: handleDragStart,
+      dragOver: handleDragOver,
+      drop: handleDrop,
+      toggleGroupExpand,
+      toggleFilterMenu: (id) => setActiveFilterMenuLayerId((prev) => (prev === id ? null : id)),
+      setFilter: (layer, type) => {
+        updateLayer(layer.id, { filterType: type, filterIntensity: layer.filterIntensity ?? 100 });
+        setActiveFilterMenuLayerId(null);
+      },
+      toggleLock: toggleLayerLock,
+      toggleVisibility: toggleLayerVisibility,
+    };
+  });
+  const rowActions = useMemo<LayerRowActions>(
+    () => ({
+      select: (...a) => implRef.current!.select(...a),
+      dragStart: (...a) => implRef.current!.dragStart(...a),
+      dragOver: (...a) => implRef.current!.dragOver(...a),
+      drop: (...a) => implRef.current!.drop(...a),
+      toggleGroupExpand: (...a) => implRef.current!.toggleGroupExpand(...a),
+      toggleFilterMenu: (...a) => implRef.current!.toggleFilterMenu(...a),
+      setFilter: (...a) => implRef.current!.setFilter(...a),
+      toggleLock: (...a) => implRef.current!.toggleLock(...a),
+      toggleVisibility: (...a) => implRef.current!.toggleVisibility(...a),
+    }),
+    []
+  );
 
   return (
     <div
@@ -462,227 +734,29 @@ export function LayersStackPanel() {
             No layers in scene. Add elements above or drag from Templates!
           </div>
         ) : (
-          layers.map((layer, idx) => {
-            const isSelected = selectedLayerIds.includes(layer.id) || layer.id === selectedLayerId;
-            const kfCount = countTotalKeyframes(layer);
-            const isGroup = layer.type === 'group';
-
-            // Check if this layer is a child of another group or parent
-            const parentLayer = layer.parentId
-              ? layers.find((l) => l.id === layer.parentId)
-              : null;
-            const isChild = !!layer.parentId;
-
-            // If parent group is collapsed, hide child item
-            if (parentLayer && parentLayer.type === 'group' && parentLayer.expanded === false) {
-              return null;
-            }
-
-            const isOverThis = dragOverIdx === idx;
-
-            return (
-              <div
-                key={layer.id}
-                draggable
-                onDragStart={(e) => handleDragStart(e, idx, layer)}
-                onDragOver={(e) => handleDragOver(e, idx)}
-                onDrop={(e) => handleDrop(e, idx)}
-                onClick={(e) => {
-                  if (e.ctrlKey || e.metaKey) {
-                    selectLayer(layer.id, true);
-                  } else if (e.shiftKey) {
-                    selectLayer(layer.id, false, true);
-                  } else {
-                    selectLayer(layer.id);
-                  }
-                }}
-                className={`group flex items-center justify-between px-2 py-1.5 rounded cursor-pointer border transition relative ${
-                  isChild ? 'ml-4' : ''
-                } ${
-                  isOverThis ? 'border-t-2 border-t-purple-400' : ''
-                } ${
-                  isSelected
-                    ? 'bg-violet-500/[0.12] border-violet-400/60 text-white shadow-sm shadow-violet-950/30'
-                    : isGroup
-                    ? 'bg-[#1b1b21] border-[#292932] hover:border-zinc-600 text-zinc-200'
-                    : 'bg-[#18181c] border-[#232329] hover:bg-[#1f1f25] hover:border-[#30303a] text-zinc-300 hover:text-white'
-                } ${!layer.visible ? 'opacity-50' : ''}`}
-                style={layer.labelColor ? { boxShadow: `inset 3px 0 0 ${layer.labelColor}` } : undefined}
-              >
-                <div className="flex items-center gap-1.5 min-w-0 pr-1">
-                  <GripVertical className="w-3 h-3 text-zinc-600 group-hover:text-zinc-400 shrink-0 cursor-grab" />
-
-                  {/* Multi-Selection Checkbox */}
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      selectLayer(layer.id, true);
-                    }}
-                    className={`p-0.5 rounded transition shrink-0 ${
-                      isSelected
-                        ? 'text-purple-400'
-                        : 'text-zinc-600 hover:text-zinc-400 opacity-40 group-hover:opacity-100'
-                    }`}
-                    title={isSelected ? 'Deselect layer' : 'Add to selection (Ctrl+Click)'}
-                  >
-                    {isSelected ? (
-                      <CheckSquare className="w-3.5 h-3.5 text-purple-400" />
-                    ) : (
-                      <Square className="w-3.5 h-3.5" />
-                    )}
-                  </button>
-
-                  {isGroup && (
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleGroupExpand(layer.id);
-                      }}
-                      className="p-0.5 text-zinc-400 hover:text-white shrink-0"
-                      title={layer.expanded !== false ? 'Collapse group' : 'Expand group'}
-                    >
-                      {layer.expanded !== false ? (
-                        <ChevronDown className="w-3 h-3" />
-                      ) : (
-                        <ChevronRight className="w-3 h-3" />
-                      )}
-                    </button>
-                  )}
-
-                  <span className="shrink-0">{getLayerIcon(layer)}</span>
-
-                  <div className="min-w-0 flex flex-col">
-                    <span className="text-xs font-medium truncate">{layer.name}</span>
-                    {parentLayer && (
-                      <span className="text-[9px] text-purple-400/80 flex items-center gap-0.5 font-mono">
-                        <LinkIcon className="w-2.5 h-2.5" />
-                        <span className="truncate">↳ {parentLayer.name}</span>
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1 shrink-0">
-                  {/* Active Filter Badge */}
-                  {layer.filterType && layer.filterType !== 'none' && (
-                    <span
-                      className="text-[9px] px-1 py-0.2 rounded font-mono font-bold uppercase bg-zinc-800 text-zinc-300 border border-zinc-700 shrink-0"
-                      title={`Active Filter: ${layer.filterType}`}
-                    >
-                      {layer.filterType === 'blackAndWhite' ? 'B&W' : layer.filterType}
-                    </span>
-                  )}
-
-                  {/* Quick Filter Menu Trigger */}
-                  <div className="relative">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setActiveFilterMenuLayerId((prev) => (prev === layer.id ? null : layer.id));
-                      }}
-                      className={`text-xs p-1 rounded transition cursor-pointer ${
-                        layer.filterType && layer.filterType !== 'none'
-                          ? 'text-zinc-200 hover:text-white'
-                          : 'text-zinc-500 hover:text-zinc-300'
-                      }`}
-                      title="Layer FX Filter"
-                    >
-                      <Wand2 className="w-3 h-3" />
-                    </button>
-
-                    {activeFilterMenuLayerId === layer.id && (
-                      <div
-                        ref={filterDropdownRef}
-                        onClick={(e) => e.stopPropagation()}
-                        className="absolute right-0 top-6 z-50 w-40 bg-[#16161a] border border-[#2c2c36] rounded-md shadow-2xl p-1 space-y-0.5 text-xs text-zinc-300 select-none animate-in fade-in"
-                      >
-                        <div className="px-2 py-1 text-[10px] font-semibold text-zinc-500 uppercase tracking-wider border-b border-[#242428] mb-1">
-                          Layer Filter FX
-                        </div>
-                        {[
-                          { type: 'none', label: 'None (Clear)', Icon: Ban },
-                          { type: 'blur', label: 'Blur', Icon: Droplets },
-                          { type: 'glow', label: 'Glow', Icon: Sparkles },
-                          { type: 'wave', label: 'Wave', Icon: Waves },
-                          { type: 'blackAndWhite', label: 'Black & White', Icon: Contrast },
-                          { type: 'glitch', label: 'Glitch', Icon: Zap },
-                          { type: 'noise', label: 'Noise', Icon: Tv },
-                          { type: 'shatter', label: 'Shatter', Icon: Boxes },
-                          { type: 'wobble', label: 'Wobble', Icon: Activity },
-                        ].map((f) => {
-                          const isCurrent = (layer.filterType || 'none') === f.type;
-                          const FilterItemIcon = f.Icon;
-                          return (
-                            <button
-                              key={f.type}
-                              type="button"
-                              onClick={() => {
-                                updateLayer(layer.id, {
-                                  filterType: f.type as LayerFilterType,
-                                  filterIntensity: layer.filterIntensity ?? 100,
-                                });
-                                setActiveFilterMenuLayerId(null);
-                              }}
-                              className={`w-full text-left px-2 py-1 rounded flex items-center justify-between text-[11px] transition ${
-                                isCurrent
-                                  ? 'bg-zinc-800 text-white font-semibold'
-                                  : 'hover:bg-[#202028] text-zinc-400 hover:text-zinc-200'
-                              }`}
-                            >
-                              <span className="flex items-center gap-2">
-                                <FilterItemIcon className={`w-3.5 h-3.5 ${isCurrent ? 'text-white' : 'text-zinc-400'}`} />
-                                <span>{f.label}</span>
-                              </span>
-                              {isCurrent && (
-                                <Check className="w-3 h-3 text-white" />
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-
-                  <span
-                    className="text-[9px] font-mono px-1 py-0.5 rounded bg-[#111113] text-zinc-400 border border-[#25252b]"
-                    title={`${kfCount} Keyframes on this layer`}
-                  >
-                    {kfCount}♦
-                  </span>
-
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggleLayerLock(layer.id);
-                    }}
-                    className={`text-xs p-1 cursor-pointer transition ${
-                      layer.locked ? 'text-amber-300' : 'text-zinc-600 opacity-0 group-hover:opacity-100 hover:text-white'
-                    }`}
-                    title={layer.locked ? 'Unlock Layer' : 'Lock Layer (prevents canvas selection & dragging)'}
-                  >
-                    {layer.locked ? <Lock className="w-3 h-3" /> : <LockOpen className="w-3 h-3" />}
-                  </button>
-
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggleLayerVisibility(layer.id);
-                    }}
-                    className="text-xs p-1 text-zinc-400 hover:text-white cursor-pointer"
-                    title={layer.visible ? 'Hide Layer' : 'Show Layer'}
-                  >
-                    {layer.visible ? (
-                      <Eye className="w-3 h-3" />
-                    ) : (
-                      <EyeOff className="w-3 h-3 text-zinc-600" />
-                    )}
-                  </button>
-                </div>
-              </div>
-            );
-          })
+          (() => {
+            const byId = new Map(layers.map((l) => [l.id, l]));
+            const selectedSet = new Set(selectedLayerIds);
+            return layers.map((layer, idx) => {
+              const parentLayer = layer.parentId ? byId.get(layer.parentId) : undefined;
+              // If parent group is collapsed, hide child item
+              if (parentLayer && parentLayer.type === 'group' && parentLayer.expanded === false) return null;
+              return (
+                <LayerRow
+                  key={layer.id}
+                  layer={layer}
+                  idx={idx}
+                  isSelected={selectedSet.has(layer.id) || layer.id === selectedLayerId}
+                  isOverThis={dragOverIdx === idx}
+                  parentName={parentLayer?.name}
+                  filterMenuOpen={activeFilterMenuLayerId === layer.id}
+                  filterDropdownRef={filterDropdownRef}
+                  getLayerIcon={getLayerIcon}
+                  actions={rowActions}
+                />
+              );
+            });
+          })()
         )}
       </div>
     </div>

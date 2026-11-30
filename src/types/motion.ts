@@ -10,6 +10,7 @@ export type AnimatableProp =
   | 'followerProgress'
   | 'arrayProgress'
   | 'cardProgress'
+  | 'cardFocus'
   | 'pathDrawProgress'
   | 'buttonProgress'
   | 'cursorProgress'
@@ -137,7 +138,13 @@ export type CardAnimType =
   | 'stackShift'
   | 'cascade'
   | 'flip'
-  | 'float';
+  | 'float'
+  | 'scrollHorizontal'
+  | 'scrollVertical'
+  | 'coverflow'
+  | 'dealOut'
+  | 'shuffle'
+  | 'grid';
 
 export type CardShape =
   | 'squircle'
@@ -174,6 +181,12 @@ export interface CardItem {
   borderColor?: string;
   borderWidth?: number;
   borderRadius?: number;
+  /** Show another scene layer inside this card (rendered live, animated with the timeline) */
+  sourceLayerId?: string;
+  sourceFit?: 'contain' | 'cover' | 'none';
+  sourceScale?: number; // extra zoom (0.2 to 4, default 1)
+  sourceOffsetX?: number; // px nudge inside the card
+  sourceOffsetY?: number;
 }
 
 // Path Draw types
@@ -544,6 +557,16 @@ export interface Layer {
   cardAnimLoop?: 'loop' | 'pingpong' | 'once';
   cardItems?: CardItem[];
   cardProgress?: number; // 0 to 100 (for keyframing card stack motion)
+  // Scroll / Coverflow focus (1-based, keyframable via 'cardFocus'; fractional values sit between cards)
+  cardFocus?: number;
+  cardScrollGap?: number; // px between cards (default 24)
+  cardSideOpacity?: number; // 0..1 opacity of the immediate neighbours (default 0.45)
+  cardSideScale?: number; // 0.3..1 scale of the immediate neighbours (default 0.86)
+  cardSideBlur?: number; // px blur per step away from focus (default 0)
+  cardSideTilt?: number; // 0..60 perspective tilt for side cards (coverflow, default 35)
+  cardVisibleRange?: number; // how many cards each side stay visible (default 2.5)
+  cardWrap?: boolean; // endless loop: distances wrap around the deck
+  cardAutoScroll?: boolean; // without keyframes, step through cards over the anim duration
 
   // 3. Path Draw & Text on Path properties
   pathDrawType?: PathDrawType;

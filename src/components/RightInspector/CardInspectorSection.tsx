@@ -3,7 +3,6 @@
 import React, { useState, useRef } from 'react';
 import {
   Layers,
-  Sparkles,
   Image as ImageIcon,
   Sliders,
   Palette,
@@ -13,8 +12,6 @@ import {
   ChevronDown,
   Upload,
   Square,
-  Eye,
-  Diamond,
   X,
   CircleDot,
   Star,
@@ -24,19 +21,16 @@ import {
 } from 'lucide-react';
 import { useMotion } from '@/context/MotionContext';
 import { SliderRow } from './ui';
-import { CardAnimType, CardShape, CardItem, CardImageMask, BorderStyle } from '@/types/motion';
-import { uid, getInterpolatedValue } from '@/modules/keyframes/evaluator';
+import { CardMotionControls } from './CardMotionControls';
+import { CardSourcePicker, FillCardsFromLayers } from './CardLayerSourceControls';
+import { CardShape, CardItem, CardImageMask, BorderStyle } from '@/types/motion';
+import { uid } from '@/modules/keyframes/evaluator';
 import { ColorPickerWithAlpha } from './ColorPickerWithAlpha';
 
 export function CardInspectorSection() {
   const {
     selectedLayer,
     updateLayer,
-    setAnimPropValue,
-    toggleKeyframe,
-    addStartAndEndKeyframes,
-    currentTime,
-    isAutoKeyframe,
   } = useMotion();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cardLayerFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -45,29 +39,11 @@ export function CardInspectorSection() {
 
   if (!selectedLayer || selectedLayer.shapeType !== 'card') return null;
 
-  const hasKeyframes = Boolean(selectedLayer.keyframes?.cardProgress?.length);
-  const progress = hasKeyframes
-    ? getInterpolatedValue(selectedLayer, 'cardProgress', currentTime)
-    : (selectedLayer.cardProgress ?? 100);
-
-  const hasKf = selectedLayer.keyframes?.cardProgress?.some(
-    (k) => Math.abs(k.time - currentTime) < 0.04
-  );
-
-  const handleProgressChange = (val: number) => {
-    if (hasKeyframes || isAutoKeyframe) {
-      setAnimPropValue(selectedLayer.id, 'cardProgress', val, true);
-    } else {
-      updateLayer(selectedLayer.id, { cardProgress: val });
-    }
-  };
-
   const count = selectedLayer.cardCount ?? 3;
   const title = selectedLayer.cardTitle || '';
   const subtitle = selectedLayer.cardSubtitle || '';
   const badge = selectedLayer.cardBadge || '';
   const showContent = selectedLayer.cardShowContent ?? false;
-  const animType: CardAnimType = selectedLayer.cardAnimType || 'stackSpread';
   const duration = selectedLayer.cardAnimDuration ?? 3.0;
   const spread = selectedLayer.cardSpread ?? 32;
   const radius = selectedLayer.cardBorderRadius ?? 22;
@@ -81,20 +57,6 @@ export function CardInspectorSection() {
   const globalImageMask: CardImageMask = selectedLayer.cardImageMask || 'none';
 
   const cardItems: CardItem[] = selectedLayer.cardItems || [];
-
-  const animOptions: { id: CardAnimType; label: string; desc: string }[] = [
-    { id: 'stackSpread', label: 'Stack Spread', desc: 'Cards spread dynamically from center' },
-    { id: 'circularArray', label: 'Circular Array', desc: 'Radial circular ring arrangement' },
-    { id: 'linearArray', label: 'Linear Array', desc: 'Horizontal linear row expansion' },
-    { id: 'fallingStack', label: 'Falling Stack', desc: 'Cascading drops from above into stack' },
-    { id: 'queue', label: 'Queue', desc: 'Perspective queue advancing forward' },
-    { id: 'stack', label: '3D Stack', desc: 'Layered depth offset stack' },
-    { id: 'fan', label: 'Fan Out', desc: 'Curved radial fan spread' },
-    { id: 'cascade', label: 'Cascade', desc: 'Diagonal cascading steps' },
-    { id: 'swipe', label: 'Swipe Loop', desc: 'Card swipe cycle' },
-    { id: 'flip', label: '3D Flip', desc: 'Tilting card flip' },
-    { id: 'float', label: 'Float Wave', desc: 'Organic floating wave' },
-  ];
 
   const shapes: { id: CardShape; label: string; icon: string }[] = [
     { id: 'squircle', label: 'Squircle (Smooth)', icon: '▢' },
@@ -297,72 +259,7 @@ export function CardInspectorSection() {
       {/* TAB 1: STACK & ANIMATION PRESETS */}
       {activeTab === 'stack' && (
         <div className="space-y-3">
-          {/* Keyframeable 0-100% Motion Progress Slider */}
-          <div className="bg-[#141418] p-2.5 rounded border border-[#2a2a32] space-y-2">
-            <div className="flex items-center justify-between text-[11px] text-zinc-300">
-              <div className="flex items-center gap-1.5 font-medium">
-                <Sparkles className="w-3.5 h-3.5 text-purple-400" />
-                <span>Animation Progress</span>
-                <button
-                  type="button"
-                  onClick={() => toggleKeyframe(selectedLayer.id, 'cardProgress')}
-                  title={hasKf ? 'Remove keyframe at playhead' : 'Add keyframe at playhead'}
-                  className={`p-1 rounded transition cursor-pointer ${
-                    hasKf
-                      ? 'text-purple-400 bg-purple-950/60 hover:bg-purple-900/60'
-                      : 'text-zinc-600 hover:text-zinc-300'
-                  }`}
-                >
-                  <Diamond className={`w-3 h-3 ${hasKf ? 'fill-purple-400' : ''}`} />
-                </button>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-mono text-purple-300 font-semibold">{Math.round(progress)}%</span>
-                <button
-                  type="button"
-                  onClick={() => addStartAndEndKeyframes(selectedLayer.id, 'cardProgress', 0, 100, duration)}
-                  className="text-[9px] px-1.5 py-0.5 rounded bg-[#1e1e24] hover:bg-purple-950 text-zinc-300 hover:text-purple-300 border border-[#303038] hover:border-purple-600 transition cursor-pointer"
-                  title="Add 0% start and 100% end keyframes"
-                >
-                  0%→100%
-                </button>
-              </div>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="100"
-              step="1"
-              value={Math.round(progress)}
-              onChange={(e) => handleProgressChange(parseInt(e.target.value, 10))}
-              className="w-full accent-purple-500 cursor-pointer"
-            />
-          </div>
-
-          {/* Animation Presets */}
-          <div>
-            <label className="text-[10px] text-zinc-400 font-mono uppercase block mb-1.5">
-              Animation Presets
-            </label>
-            <div className="grid grid-cols-2 gap-1.5">
-              {animOptions.map((a) => (
-                <button
-                  key={a.id}
-                  type="button"
-                  title={a.desc}
-                  onClick={() => updateLayer(selectedLayer.id, { cardAnimType: a.id })}
-                  className={`py-1.5 px-2 rounded text-[10px] font-medium border text-left transition cursor-pointer flex flex-col justify-center ${
-                    animType === a.id
-                      ? 'bg-purple-600/30 text-purple-200 border-purple-500/70 shadow-sm'
-                      : 'bg-[#121214] text-zinc-400 border-[#2c2c32] hover:bg-[#202026] hover:text-zinc-200'
-                  }`}
-                >
-                  <span className="font-semibold">{a.label}</span>
-                  <span className="text-[8px] text-zinc-500 truncate">{a.desc}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+          <CardMotionControls />
 
           {/* Spread, Duration & Count */}
           <div className="grid grid-cols-3 gap-2 bg-[#141418] p-2 rounded border border-[#2a2a32]">
@@ -703,6 +600,8 @@ export function CardInspectorSection() {
             className="hidden"
           />
 
+          <FillCardsFromLayers cardLayer={selectedLayer} />
+
           <div className="flex items-center justify-between">
             <span className="text-[10px] text-zinc-400 font-mono uppercase">
               Individual Card Customization
@@ -781,6 +680,12 @@ export function CardInspectorSection() {
               <span className="text-[10px] text-purple-300 font-mono uppercase block font-semibold">
                 Editing Card #{selectedCardIdx + 1}
               </span>
+
+              <CardSourcePicker
+                card={cardItems[selectedCardIdx]}
+                cardLayer={selectedLayer}
+                onChange={(u) => handleUpdateCard(selectedCardIdx, u)}
+              />
 
               <div>
                 <label className="text-[9px] text-zinc-400 uppercase font-mono block mb-0.5">Title</label>
