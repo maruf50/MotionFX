@@ -200,7 +200,7 @@ export function DocsModal() {
         <div className="flex-1 min-h-0 flex">
           {/* Contents */}
           <nav className="w-56 shrink-0 border-r border-[var(--mfx-border)] overflow-y-auto py-3 px-2">
-            <div className="px-2 pb-2 text-[9px] font-bold uppercase tracking-[0.14em] text-zinc-500">Contents</div>
+            <div className="px-2 pb-2 text-[9px] font-bold text-zinc-500">Contents</div>
             {visible.map((c) => (
               <button
                 key={c.id}

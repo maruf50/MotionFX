@@ -18,6 +18,7 @@ import {
   StickerPreset,
   createEmojiSticker,
 } from '@/modules/assets/stickers';
+import { RangeField } from './ui';
 
 export function StickerInspectorSection() {
   const { selectedLayer, updateLayer } = useMotion();
@@ -110,14 +111,14 @@ export function StickerInspectorSection() {
     <div className="mfx-panel p-2.5 rounded-lg space-y-3">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
+        <span className="text-[11px] font-semibold text-zinc-300 flex items-center gap-1.5">
           <Smile className="w-3.5 h-3.5 text-purple-400" />
           Sticker & Vector Graphic
         </span>
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          className="text-[10px] text-purple-300 hover:text-purple-200 flex items-center gap-1 bg-purple-950/60 px-2 py-0.5 rounded border border-purple-800/40 cursor-pointer"
+          className="text-[10px] text-purple-300 hover:text-zinc-100 flex items-center gap-1 bg-purple-950/60 px-2 py-0.5 rounded border border-purple-800/40 cursor-pointer"
         >
           <Upload className="w-3 h-3" />
           <span>Upload PNG</span>
@@ -151,7 +152,7 @@ export function StickerInspectorSection() {
 
       {/* Sticker Presets Grid */}
       <div>
-        <label className="text-[10px] text-zinc-400 font-mono uppercase block mb-1.5">
+        <label className="text-[10px] text-zinc-400 font-mono block mb-1.5">
           Choose Sticker
         </label>
         <div className="grid grid-cols-6 gap-1 max-h-40 overflow-y-auto p-1 bg-[#121214] rounded border border-[#28282e]">
@@ -183,7 +184,7 @@ export function StickerInspectorSection() {
 
       {/* Custom Emoji Sticker Creator */}
       <div className="bg-[#141418] p-2 rounded border border-[#2a2a32] space-y-2">
-        <span className="text-[10px] text-zinc-300 font-semibold uppercase flex items-center gap-1">
+        <span className="text-[10px] text-zinc-300 font-semibold flex items-center gap-1">
           <Sparkles className="w-3 h-3 text-purple-400" />
           Create Custom Emoji Sticker
         </span>
@@ -256,7 +257,7 @@ export function StickerInspectorSection() {
         <button
           type="button"
           onClick={handleApplyCustomEmojiSticker}
-          className="w-full py-1.5 rounded bg-purple-600 hover:bg-purple-500 text-white text-[11px] font-semibold transition cursor-pointer flex items-center justify-center gap-1 shadow-sm"
+          className="w-full py-1.5 rounded bg-accent-600 hover:bg-accent-700 text-white text-[11px] font-semibold transition cursor-pointer flex items-center justify-center gap-1 shadow-sm"
         >
           <Sparkles className="w-3 h-3" />
           <span>Apply Emoji Sticker</span>
@@ -266,7 +267,7 @@ export function StickerInspectorSection() {
       {/* Dimensions & Quick Sizes */}
       <div className="bg-[#141418] p-2 rounded border border-[#2a2a32] space-y-2">
         <div className="flex items-center justify-between">
-          <span className="text-[10px] text-zinc-400 font-mono uppercase">Sticker Size</span>
+          <span className="text-[10px] text-zinc-400 font-mono">Sticker Size</span>
           <div className="flex gap-1">
             {sizePresets.map((sp) => (
               <button
@@ -284,10 +285,8 @@ export function StickerInspectorSection() {
         <div>
           <div className="flex items-center justify-between text-[10px] text-zinc-400 mb-1">
             <span>Size (Uniform)</span>
-            <span className="font-mono text-zinc-200 font-semibold">{width}px</span>
           </div>
-          <input
-            type="range"
+          <RangeField
             min="30"
             max="350"
             value={width}
@@ -295,14 +294,14 @@ export function StickerInspectorSection() {
               const val = parseInt(e.target.value) || 120;
               updateLayer(selectedLayer.id, { width: val, height: val });
             }}
-            className="w-full accent-purple-500 cursor-pointer"
+            unit="px"
           />
         </div>
       </div>
 
       {/* Frame Border & Corner Radius */}
       <div className="bg-[#141418] p-2 rounded border border-[#2a2a32] space-y-2">
-        <span className="text-[10px] text-zinc-400 font-mono uppercase block">Frame & Border</span>
+        <span className="text-[10px] text-zinc-400 font-mono block">Frame & Border</span>
 
         <div className="grid grid-cols-2 gap-2">
           <div>
@@ -347,17 +346,15 @@ export function StickerInspectorSection() {
         <div>
           <div className="flex items-center justify-between text-[10px] text-zinc-400 mb-1">
             <span>Corner Radius</span>
-            <span className="font-mono text-zinc-300 font-semibold">{borderRadius}px</span>
           </div>
-          <input
-            type="range"
+          <RangeField
             min="0"
             max="60"
             value={borderRadius}
             onChange={(e) =>
               updateLayer(selectedLayer.id, { borderRadius: parseInt(e.target.value) || 0 })
             }
-            className="w-full accent-purple-500 cursor-pointer"
+            unit="px"
           />
         </div>
       </div>

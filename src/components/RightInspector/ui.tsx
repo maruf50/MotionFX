@@ -3,16 +3,21 @@
 import React, { useState } from 'react';
 import { ChevronDown, Diamond, LucideIcon } from 'lucide-react';
 
-/** Accent palette used to colour-code inspector panels by category. */
+/**
+ * Inspector panels used to be colour-coded by category. They now share the one
+ * app accent so colour keeps its meaning (focus, selection, active state); the
+ * names stay so existing `accent="…"` props keep compiling.
+ */
+const APP_ACCENT = 'var(--color-accent-400)';
 export const ACCENTS = {
-  violet: '#a78bfa',
-  sky: '#38bdf8',
-  pink: '#f472b6',
-  amber: '#fbbf24',
-  emerald: '#34d399',
-  cyan: '#22d3ee',
-  orange: '#fb923c',
-  rose: '#fb7185',
+  violet: APP_ACCENT,
+  sky: APP_ACCENT,
+  pink: APP_ACCENT,
+  amber: APP_ACCENT,
+  emerald: APP_ACCENT,
+  cyan: APP_ACCENT,
+  orange: APP_ACCENT,
+  rose: APP_ACCENT,
 } as const;
 export type AccentName = keyof typeof ACCENTS;
 
@@ -38,7 +43,7 @@ interface SectionProps {
 }
 
 /**
- * Collapsible, colour-accented inspector panel. Open/closed state persists per section id.
+ * Collapsible inspector panel. Open/closed state persists per section id.
  */
 export function InspectorSection({
   id,
@@ -80,14 +85,9 @@ export function InspectorSection({
             className={`w-3 h-3 text-zinc-500 group-hover:text-zinc-300 transition-transform ${open ? '' : '-rotate-90'}`}
           />
           {Icon && (
-            <span
-              className="w-5 h-5 rounded-md flex items-center justify-center shrink-0"
-              style={{ background: `${color}22`, color }}
-            >
-              <Icon className="w-3 h-3" />
-            </span>
+            <Icon className="w-3.5 h-3.5 shrink-0 text-zinc-500 group-hover:text-zinc-300" />
           )}
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-200 truncate">
+          <span className="text-[11px] font-semibold text-zinc-200 truncate">
             {title}
           </span>
           {badge}
@@ -112,6 +112,84 @@ interface SliderRowProps {
   onToggleKeyframe?: () => void;
   hint?: string;
 }
+
+/**
+ * Drop-in replacement for a bare <input type="range">: the same slider plus a number box.
+ * The slider covers the usual range; typing goes past `max` without limit (and below `min`
+ * when `min` is negative). Non-negative sliders keep `min` as their floor, since sizes,
+ * counts and durations can't go below it. onChange receives an input-like event so
+ * existing `(e) => parseFloat(e.target.value)` handlers keep working.
+ */
+export function RangeField({
+  min,
+  max,
+  step,
+  value,
+  onChange,
+  unit,
+  className,
+}: {
+  min: number | string;
+  max: number | string;
+  step?: number | string;
+  value: number | string;
+  onChange: (e: { target: { value: string } }) => void;
+  unit?: string;
+  className?: string;
+}) {
+  const lo = Number(min);
+  const hi = Number(max);
+  const st = step === undefined ? 1 : Number(step);
+  const num = Number(value);
+  const shown = Number.isFinite(num) ? num : lo;
+  const dec = st < 1 ? (st < 0.1 ? 2 : 1) : 0;
+  const [draft, setDraft] = useState<string | null>(null);
+  const emit = (v: number) => onChange({ target: { value: String(v) } });
+  const commit = () => {
+    if (draft === null) return;
+    const v = parseFloat(draft);
+    setDraft(null);
+    if (!Number.isFinite(v)) return;
+    emit(lo >= 0 ? Math.max(lo, v) : v);
+  };
+  return (
+    <div className={`flex items-center gap-2 ${className ?? ''}`}>
+      <input
+        type="range"
+        min={lo}
+        max={Math.max(hi, shown)}
+        step={st}
+        value={shown}
+        onChange={(e) => emit(parseFloat(e.target.value))}
+        className="mfx-range flex-1 min-w-0"
+      />
+      <span className="flex items-center shrink-0">
+        <input
+          type="text"
+          inputMode="decimal"
+          value={draft ?? String(Number(shown.toFixed(dec)))}
+          onFocus={(e) => {
+            setDraft(String(Number(shown.toFixed(dec))));
+            e.currentTarget.select();
+          }}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur();
+            if (e.key === 'Escape') {
+              setDraft(null);
+              e.currentTarget.blur();
+            }
+          }}
+          className="mfx-num w-12 text-right"
+          title={`Slider covers ${lo}–${hi}${unit ?? ''}; type any value${lo >= 0 ? ` from ${lo}` : ''}`}
+        />
+        {unit && <span className="text-[10px] text-zinc-500 ml-0.5">{unit}</span>}
+      </span>
+    </div>
+  );
+}
+
 
 /** Label + live value + range slider with an editable numeric field. */
 export function SliderRow({
@@ -227,7 +305,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
             onClick={() => onChange(o.value)}
             className={`flex-1 px-1.5 py-1 rounded text-[10px] font-medium transition cursor-pointer truncate ${
               value === o.value
-                ? 'bg-[var(--accent)] text-[#0b0b0e] shadow'
+                ? 'bg-[#2e2e35] text-zinc-50'
                 : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/5'
             }`}
           >
@@ -295,9 +373,9 @@ export function ColorRow({ label, value, onChange }: ColorRowProps) {
   );
 }
 
-/** Small uppercase sub-heading inside a section. */
+/** Small sub-heading inside a section. */
 export function SubLabel({ children }: { children: React.ReactNode }) {
   return (
-    <div className="text-[9px] font-bold uppercase tracking-[0.12em] text-zinc-500 pt-1">{children}</div>
+    <div className="text-[9px] font-bold text-zinc-500 pt-1">{children}</div>
   );
 }

@@ -20,7 +20,7 @@ export function ExportModal() {
           <X className="w-4 h-4" />
         </button>
 
-        <div className="w-14 h-14 rounded-xl bg-purple-600/10 border border-purple-500/30 flex items-center justify-center mx-auto mb-4 shadow-lg shadow-purple-950/20">
+        <div className="w-14 h-14 rounded-xl bg-purple-600/10 border border-purple-500/30 flex items-center justify-center mx-auto mb-4 shadow-lg">
           <Loader2 className="w-7 h-7 text-purple-400 animate-spin" />
         </div>
 
@@ -29,7 +29,7 @@ export function ExportModal() {
           <span
             className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${
               (exportProgress.fps || 60) >= 120
-                ? 'bg-amber-500/15 text-amber-300 border-amber-500/40 shadow-sm shadow-amber-950/40'
+                ? 'bg-amber-500/15 text-amber-300 border-amber-500/40 shadow-sm'
                 : 'bg-purple-950/60 text-purple-300 border-purple-700/50'
             }`}
           >
@@ -46,8 +46,8 @@ export function ExportModal() {
           <div
             className={`h-full transition-all duration-75 ${
               (exportProgress.fps || 60) >= 120
-                ? 'bg-gradient-to-r from-amber-600 via-purple-600 to-purple-400'
-                : 'bg-gradient-to-r from-purple-700 via-purple-500 to-purple-400'
+                ? 'bg-amber-600'
+                : 'bg-purple-700'
             }`}
             style={{ width: `${exportProgress.progress}%` }}
           />

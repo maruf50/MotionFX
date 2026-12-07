@@ -62,7 +62,7 @@ function drawEndMarker(
  * This is used both for rendering and for interactive canvas dragging handles.
  */
 export function getBranchEndpoints(layer: Layer): Array<{ x: number; y: number }> {
-  const branchCount = Math.max(1, Math.min(24, layer.branchCount ?? 4));
+  const branchCount = Math.max(1, Math.min(200, layer.branchCount ?? 4));
   const branchLength = layer.branchLength ?? 130;
   const branchSpread = layer.branchSpread ?? 130;
   const branchPosition = layer.branchPosition ?? 0;
@@ -185,7 +185,7 @@ export function renderBranchingShape(
   tr?: { scaleX: number; scaleY: number }
 ) {
   const safeTime = Math.max(0, time);
-  let branchCount = Math.max(1, Math.min(24, layer.branchCount ?? 4));
+  let branchCount = Math.max(1, Math.min(200, layer.branchCount ?? 4));
   let branchLength = layer.branchLength ?? 130;
   const curvature: BranchCurvature = layer.branchCurvature || 'curved';
   const direction: BranchDirection = layer.branchDirection || 'right';

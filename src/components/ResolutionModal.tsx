@@ -219,7 +219,7 @@ export function ResolutionModal() {
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-bold text-white tracking-tight">Canvas Resolution</h2>
-                <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-purple-950/60 text-purple-300 border border-purple-700/50">
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-purple-950/60 text-purple-300 border border-purple-700/50">
                   {canvasResolution.width} × {canvasResolution.height} (
                   {getAspectRatioString(canvasResolution.width, canvasResolution.height)})
                 </span>
@@ -284,7 +284,7 @@ export function ResolutionModal() {
             <div className="space-y-5">
               {/* 16:9 Landscape Video */}
               <div>
-                <div className="flex items-center gap-2 mb-2.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                <div className="flex items-center gap-2 mb-2.5 text-xs font-semibold text-zinc-400">
                   <Tv className="w-3.5 h-3.5 text-purple-400" />
                   <span>Landscape 16:9 (YouTube & Video)</span>
                 </div>
@@ -311,7 +311,7 @@ export function ResolutionModal() {
                           </div>
                           <div>
                             <div className="flex items-center gap-2">
-                              <span className="text-xs font-bold text-white group-hover:text-purple-300 transition">
+                              <span className="text-xs font-bold text-white group-hover:text-zinc-100 transition">
                                 {preset.name}
                               </span>
                               {preset.recommended && (
@@ -342,7 +342,7 @@ export function ResolutionModal() {
 
               {/* 9:16 Vertical Video */}
               <div>
-                <div className="flex items-center gap-2 mb-2.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                <div className="flex items-center gap-2 mb-2.5 text-xs font-semibold text-zinc-400">
                   <Smartphone className="w-3.5 h-3.5 text-purple-400" />
                   <span>Vertical 9:16 (Shorts, Reels, TikTok)</span>
                 </div>
@@ -368,7 +368,7 @@ export function ResolutionModal() {
                           </div>
                           <div>
                             <div className="flex items-center gap-2">
-                              <span className="text-xs font-bold text-white group-hover:text-purple-300 transition">
+                              <span className="text-xs font-bold text-white group-hover:text-zinc-100 transition">
                                 {preset.name}
                               </span>
                               {preset.recommended && (
@@ -399,7 +399,7 @@ export function ResolutionModal() {
 
               {/* 1:1 Square & Social Portrait */}
               <div>
-                <div className="flex items-center gap-2 mb-2.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                <div className="flex items-center gap-2 mb-2.5 text-xs font-semibold text-zinc-400">
                   <Square className="w-3.5 h-3.5 text-purple-400" />
                   <span>Square 1:1 & Portrait 4:5 (Instagram & Feeds)</span>
                 </div>
@@ -432,7 +432,7 @@ export function ResolutionModal() {
                             </span>
                           </div>
                           <div>
-                            <span className="text-xs font-bold text-white group-hover:text-purple-300 transition block">
+                            <span className="text-xs font-bold text-white group-hover:text-zinc-100 transition block">
                               {preset.name}
                             </span>
                             <div className="text-[11px] font-mono text-purple-300">
@@ -598,7 +598,7 @@ export function ResolutionModal() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Gauge className="w-4 h-4 text-purple-400" />
-                <span className="text-xs font-semibold text-white uppercase tracking-wider">
+                <span className="text-xs font-semibold text-white">
                   Framerate (FPS) Options
                 </span>
               </div>
@@ -634,7 +634,7 @@ export function ResolutionModal() {
                     }}
                     className={`p-2.5 rounded-lg border text-left transition cursor-pointer flex flex-col justify-between ${
                       isSelected
-                        ? 'bg-purple-950/40 border-purple-500/80 ring-1 ring-purple-500/50 shadow-md shadow-purple-950/30'
+                        ? 'bg-purple-950/40 border-purple-500/80 ring-1 ring-purple-500/50 shadow-md'
                         : 'bg-[#121215] border-[#26262c] hover:bg-[#1a1a20] text-zinc-400 hover:text-zinc-200'
                     }`}
                   >
@@ -708,14 +708,14 @@ export function ResolutionModal() {
             {activeTab === 'custom' ? (
               <button
                 onClick={handleApplyCustom}
-                className="px-4 py-1.5 text-xs font-medium rounded bg-purple-600 hover:bg-purple-500 text-white shadow-md shadow-purple-950/50 transition cursor-pointer"
+                className="px-4 py-1.5 text-xs font-medium rounded bg-accent-600 hover:bg-accent-700 text-white shadow-md transition cursor-pointer"
               >
                 Apply Custom Resolution
               </button>
             ) : (
               <button
                 onClick={() => setIsResolutionModalOpen(false)}
-                className="px-4 py-1.5 text-xs font-medium rounded bg-purple-600 hover:bg-purple-500 text-white shadow-md shadow-purple-950/50 transition cursor-pointer"
+                className="px-4 py-1.5 text-xs font-medium rounded bg-accent-600 hover:bg-accent-700 text-white shadow-md transition cursor-pointer"
               >
                 Done
               </button>

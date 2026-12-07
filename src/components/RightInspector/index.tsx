@@ -16,6 +16,7 @@ import {
   Wand2,
   Type,
   Image as ImageIcon,
+  Film,
   Music,
   Shapes,
   Keyboard,
@@ -25,6 +26,7 @@ import {
 import { useMotion } from '@/context/MotionContext';
 import { Layer } from '@/types/motion';
 import { TransformSection } from './TransformSection';
+import { TransformQuickSection } from './TransformQuickSection';
 import { ParentHierarchySection } from './ParentHierarchySection';
 import { ShapeStyleSection } from './ShapeStyleSection';
 import { BarInspectorSection } from './BarInspectorSection';
@@ -37,6 +39,7 @@ import { ButtonInspectorSection } from './ButtonInspectorSection';
 import { CursorInspectorSection } from './CursorInspectorSection';
 import { GraphInspectorSection } from './GraphInspectorSection';
 import { StickerInspectorSection } from './StickerInspectorSection';
+import { VideoInspectorSection } from './VideoInspectorSection';
 import { TextEffectSection } from './TextEffectSection';
 import { MultiSelectSection } from './MultiSelectSection';
 import { FilterInspectorSection } from './FilterInspectorSection';
@@ -79,6 +82,7 @@ export function layerTypeVisual(layer: Layer): { icon: typeof Sliders; color: st
   if (layer.type === 'audio') return { icon: Music, color: '#f472b6', label: 'Audio' };
   if (layer.type === 'text') return { icon: Type, color: '#fbbf24', label: 'Text' };
   if (layer.type === 'image') return { icon: ImageIcon, color: '#34d399', label: layer.isSticker ? 'Sticker' : 'Image' };
+  if (layer.type === 'video') return { icon: Film, color: '#38bdf8', label: 'Video' };
   if (layer.shapeType && SPECIAL_SHAPES.has(layer.shapeType))
     return { icon: Sliders, color: '#22d3ee', label: layer.shapeType };
   return { icon: Shapes, color: '#a78bfa', label: layer.shapeType || 'Shape' };
@@ -170,7 +174,7 @@ export function RightInspector({ width, collapsed = false, onToggleCollapse }: R
           ) : (
             <Sliders className="w-3.5 h-3.5 text-violet-400" />
           )}
-          <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-300">
+          <span className="text-[11px] font-semibold text-zinc-300">
             {isMultiSelect ? `Selection (${selectedLayerIds.length})` : 'Inspector'}
           </span>
         </div>
@@ -204,7 +208,7 @@ export function RightInspector({ width, collapsed = false, onToggleCollapse }: R
         </div>
       ) : !selectedLayer ? (
         <div className="flex-1 flex flex-col items-center justify-center p-6 text-center text-zinc-500 gap-3">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-violet-500/15 to-sky-500/10 border border-white/5 flex items-center justify-center">
+          <div className="w-14 h-14 rounded-2xl bg-violet-500 border border-white/5 flex items-center justify-center">
             <MousePointer className="w-6 h-6 text-violet-300/70" />
           </div>
           <p className="text-xs text-zinc-400 max-w-[220px] leading-relaxed">
@@ -237,7 +241,7 @@ export function RightInspector({ width, collapsed = false, onToggleCollapse }: R
                       className="w-full bg-transparent border border-transparent hover:border-[var(--mfx-border)] focus:border-violet-500 focus:bg-[#101013] rounded px-1.5 py-0.5 text-[13px] font-semibold text-white outline-none"
                       title="Rename layer"
                     />
-                    <div className="px-1.5 text-[10px] uppercase tracking-wider font-mono" style={{ color: v.color }}>
+                    <div className="px-1.5 text-[10px] font-mono" style={{ color: v.color }}>
                       {v.label}
                     </div>
                   </div>
@@ -264,6 +268,8 @@ export function RightInspector({ width, collapsed = false, onToggleCollapse }: R
                     </HeaderBtn>
                   </div>
                 </div>
+
+                {selectedLayer.type !== 'audio' && <TransformQuickSection />}
 
                 {selectedLayer.type !== 'audio' && (
                   <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[#0e0e11] border border-[var(--mfx-border)]">
@@ -330,6 +336,8 @@ export function RightInspector({ width, collapsed = false, onToggleCollapse }: R
                 <TextEffectSection />
 
                 {(selectedLayer.type === 'image' || selectedLayer.isSticker) && <StickerInspectorSection />}
+
+                {selectedLayer.type === 'video' && <VideoInspectorSection />}
 
                 <AppearanceSection />
               </>

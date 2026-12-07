@@ -206,7 +206,7 @@ function evaluateClickState(
 ): { isClicking: boolean; clickP: number } {
   const safeTime = Math.max(0, time);
   const clickTimesStr = layer.cursorClickTimes?.trim();
-  const clickDuration = Math.max(0.08, Math.min(2.0, layer.cursorClickDuration ?? 0.35));
+  const clickDuration = Math.max(0.08, Math.min(30, layer.cursorClickDuration ?? 0.35));
 
   if (clickTimesStr) {
     const times = clickTimesStr
@@ -419,7 +419,7 @@ export function renderCursorShape(
 
   // Apply Tactile Click Press scale recoil (configurable click scale and duration)
   if (isClicking) {
-    const targetScale = Math.max(0.2, Math.min(2.5, layer.cursorClickScale ?? 0.8));
+    const targetScale = Math.max(0.01, layer.cursorClickScale ?? 0.8);
     if (clickAnim === 'press' || layer.cursorClickScale !== undefined) {
       let scaleFactor = 1.0;
       if (clickP < 0.45) {

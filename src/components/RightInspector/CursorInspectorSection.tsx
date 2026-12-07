@@ -17,6 +17,7 @@ import { useMotion } from '@/context/MotionContext';
 import { CursorType, CursorPathMode, CursorClickAnim } from '@/types/motion';
 import { getInterpolatedValue } from '@/modules/keyframes/evaluator';
 import { ColorPickerWithAlpha } from './ColorPickerWithAlpha';
+import { RangeField } from './ui';
 
 export function CursorInspectorSection() {
   const {
@@ -96,11 +97,11 @@ export function CursorInspectorSection() {
     <div className="mfx-panel p-2.5 rounded-lg space-y-3">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
+        <span className="text-[11px] font-semibold text-zinc-300 flex items-center gap-1.5">
           <MousePointer className="w-3.5 h-3.5 text-purple-400" />
           Motion Cursor & Flight
         </span>
-        <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-purple-950/60 text-purple-300 border border-purple-700/50 uppercase">
+        <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-purple-950/60 text-purple-300 border border-purple-700/50">
           {cursorType}
         </span>
       </div>
@@ -297,7 +298,7 @@ export function CursorInspectorSection() {
             <button
               type="button"
               onClick={() => addStartAndEndKeyframes(selectedLayer.id, 'cursorProgress', 0, 100, duration)}
-              className="text-[9px] px-1.5 py-0.5 rounded bg-[#1e1e24] hover:bg-purple-950 text-zinc-300 hover:text-purple-300 border border-[#303038] hover:border-purple-600 transition"
+              className="text-[9px] px-1.5 py-0.5 rounded bg-[#1e1e24] hover:bg-purple-950 text-zinc-300 hover:text-zinc-100 border border-[#303038] hover:border-purple-600 transition"
               title="Add 0% start and 100% end keyframes"
             >
               0%→100%
@@ -320,25 +321,21 @@ export function CursorInspectorSection() {
       <div className="grid grid-cols-2 gap-2">
         <div>
           <label className="text-[11px] text-zinc-400 block mb-1">Cursor Size: {size}px</label>
-          <input
-            type="range"
+          <RangeField
             min="12"
             max="64"
             value={size}
             onChange={(e) => updateLayer(selectedLayer.id, { cursorSize: parseInt(e.target.value, 10) || 24 })}
-            className="w-full accent-purple-500 cursor-pointer"
           />
         </div>
         <div>
           <label className="text-[11px] text-zinc-400 block mb-1">Flight Loop: {duration}s</label>
-          <input
-            type="range"
+          <RangeField
             min="0.5"
             max="8"
             step="0.5"
             value={duration}
             onChange={(e) => updateLayer(selectedLayer.id, { cursorPathDuration: parseFloat(e.target.value) || 2.5 })}
-            className="w-full accent-purple-500 cursor-pointer"
           />
         </div>
       </div>
@@ -354,7 +351,7 @@ export function CursorInspectorSection() {
 
       {/* Click Animation & Physics Customization */}
       <div className="pt-2 border-t border-[#28282e] space-y-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
+        <span className="text-[11px] font-semibold text-zinc-300 flex items-center gap-1.5">
           <Zap className="w-3 h-3 text-amber-400" />
           Click Animation & Physics
         </span>
@@ -387,8 +384,7 @@ export function CursorInspectorSection() {
               </span>
               <span className="font-mono text-purple-300">{clickDuration.toFixed(2)}s</span>
             </div>
-            <input
-              type="range"
+            <RangeField
               min="0.1"
               max="1.5"
               step="0.05"
@@ -398,7 +394,6 @@ export function CursorInspectorSection() {
                   cursorClickDuration: parseFloat(e.target.value) || 0.35,
                 })
               }
-              className="w-full accent-purple-500 cursor-pointer"
             />
           </div>
 
@@ -410,8 +405,7 @@ export function CursorInspectorSection() {
               </span>
               <span className="font-mono text-purple-300">{clickScale.toFixed(2)}x</span>
             </div>
-            <input
-              type="range"
+            <RangeField
               min="0.4"
               max="1.6"
               step="0.05"
@@ -421,7 +415,6 @@ export function CursorInspectorSection() {
                   cursorClickScale: parseFloat(e.target.value) || 0.8,
                 })
               }
-              className="w-full accent-purple-500 cursor-pointer"
             />
           </div>
         </div>
@@ -452,14 +445,12 @@ export function CursorInspectorSection() {
         {/* Auto Click Interval */}
         <div>
           <label className="text-[11px] text-zinc-400 block mb-1">Auto Click Interval: {clickInterval}s</label>
-          <input
-            type="range"
+          <RangeField
             min="0.5"
             max="5"
             step="0.5"
             value={clickInterval}
             onChange={(e) => updateLayer(selectedLayer.id, { cursorClickInterval: parseFloat(e.target.value) || 2.0 })}
-            className="w-full accent-purple-500 cursor-pointer"
           />
         </div>
 

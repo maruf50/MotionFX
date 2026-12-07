@@ -923,7 +923,7 @@ export function CanvasStage() {
 
         <button
           onClick={() => setIsResolutionModalOpen(true)}
-          className="bg-[#161619]/90 backdrop-blur border border-[#242428] hover:border-purple-500/40 px-2.5 py-1 rounded text-xs font-mono text-zinc-300 hover:text-purple-300 pointer-events-auto shadow-xl transition flex items-center gap-1.5 cursor-pointer"
+          className="bg-[#161619]/90 backdrop-blur border border-[#242428] hover:border-purple-500/40 px-2.5 py-1 rounded text-xs font-mono text-zinc-300 hover:text-zinc-100 pointer-events-auto shadow-xl transition flex items-center gap-1.5 cursor-pointer"
           title="Click to change canvas resolution & framerate"
         >
           <Maximize2 className="w-3 h-3 text-purple-400" />
@@ -944,7 +944,7 @@ export function CanvasStage() {
           <button
             type="button"
             onClick={() => updateLayer(selectedLayer.id, { isPenEditing: false })}
-            className="ml-2 px-2.5 py-0.5 rounded-full bg-purple-600 hover:bg-purple-500 text-[10px] font-bold text-white transition cursor-pointer flex items-center gap-1"
+            className="ml-2 px-2.5 py-0.5 rounded-full bg-accent-600 hover:bg-accent-700 text-[10px] font-bold text-white transition cursor-pointer flex items-center gap-1"
           >
             <Check className="w-3 h-3" />
             <span>Done</span>
@@ -1046,7 +1046,7 @@ export function CanvasStage() {
                   lineHeight: String(selectedLayer.lineHeight ?? 1.25),
                   letterSpacing: `${(selectedLayer.letterSpacing ?? 0) * screenScale}px`,
                   textAlign: selectedLayer.textAlign || 'center',
-                  textTransform: selectedLayer.textUppercase ? 'uppercase' : 'none',
+                  textTransform: selectedLayer.textUppercase ? '' : 'none',
                 }}
               />
             </div>
@@ -1069,7 +1069,7 @@ export function CanvasStage() {
           {selectedLayer.type === 'text' && (
             <>
               <div className="flex items-center gap-2 pr-2 border-r border-[#2c2c34]">
-                <span className="text-[11px] font-semibold uppercase text-zinc-400 flex items-center gap-1">
+                <span className="text-[11px] font-semibold text-zinc-400 flex items-center gap-1">
                   <Type className="w-3 h-3 text-purple-400" />
                   Text
                 </span>
@@ -1097,7 +1097,7 @@ export function CanvasStage() {
 
           {/* Scale Section */}
           <div className="flex items-center gap-2">
-            <span className="text-[11px] font-semibold uppercase text-zinc-400 flex items-center gap-1">
+            <span className="text-[11px] font-semibold text-zinc-400 flex items-center gap-1">
               <ZoomIn className="w-3 h-3 text-purple-400" />
               Scale
             </span>
@@ -1161,7 +1161,7 @@ export function CanvasStage() {
 
           {/* Rotate Section */}
           <div className="flex items-center gap-2">
-            <span className="text-[11px] font-semibold uppercase text-zinc-400 flex items-center gap-1">
+            <span className="text-[11px] font-semibold text-zinc-400 flex items-center gap-1">
               <RotateCw className="w-3 h-3 text-purple-400" />
               Rotate
             </span>

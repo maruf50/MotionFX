@@ -1,15 +1,130 @@
 @import "tailwindcss";
 
+/* ==========================================================================
+   MotionFX design tokens
+   One neutral graphite surface scale, one accent ("signal" orange) for the
+   primary action and selection, and three semantic colours (emerald = ok,
+   amber = warning, rose = error). Everything else stays neutral so the
+   canvas — the user's work — is the most colourful thing on screen.
+   ========================================================================== */
 :root {
-  --background: #0d0d0f;
-  --foreground: #f4f4f5;
+  --background: #0e0e10;
+  --foreground: #ececee;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-ui);
+  --font-mono: var(--font-code);
+}
+
+@theme {
+  /* Accent ramp. 600 is the solid button fill (white text ≥ 4.5:1). */
+  --color-accent-50: #fff5ef;
+  --color-accent-100: #ffe8da;
+  --color-accent-200: #ffcdb0;
+  --color-accent-300: #ffab7c;
+  --color-accent-400: #ff8547;
+  --color-accent-500: #f76a24;
+  --color-accent-600: #c44a0c;
+  --color-accent-700: #9c3a0d;
+  --color-accent-800: #7c2f10;
+  --color-accent-900: #652811;
+  --color-accent-950: #371206;
+
+  /* Legacy hue utilities used across the panels: the old purple family now
+     resolves to the accent, and decorative category hues resolve to neutral
+     grey, so existing classes inherit the restrained palette. */
+  --color-purple-50: var(--color-accent-50);
+  --color-purple-100: var(--color-accent-100);
+  --color-purple-200: var(--color-accent-200);
+  --color-purple-300: var(--color-accent-300);
+  --color-purple-400: var(--color-accent-400);
+  --color-purple-500: var(--color-accent-500);
+  --color-purple-600: var(--color-accent-600);
+  --color-purple-700: var(--color-accent-700);
+  --color-purple-800: var(--color-accent-800);
+  --color-purple-900: var(--color-accent-900);
+  --color-purple-950: var(--color-accent-950);
+  --color-violet-50: var(--color-accent-50);
+  --color-violet-100: var(--color-accent-100);
+  --color-violet-200: var(--color-accent-200);
+  --color-violet-300: var(--color-accent-300);
+  --color-violet-400: var(--color-accent-400);
+  --color-violet-500: var(--color-accent-500);
+  --color-violet-600: var(--color-accent-600);
+  --color-violet-700: var(--color-accent-700);
+  --color-violet-800: var(--color-accent-800);
+  --color-violet-900: var(--color-accent-900);
+  --color-violet-950: var(--color-accent-950);
+  --color-indigo-50: var(--color-accent-50);
+  --color-indigo-100: var(--color-accent-100);
+  --color-indigo-200: var(--color-accent-200);
+  --color-indigo-300: var(--color-accent-300);
+  --color-indigo-400: var(--color-accent-400);
+  --color-indigo-500: var(--color-accent-500);
+  --color-indigo-600: var(--color-accent-600);
+  --color-indigo-700: var(--color-accent-700);
+  --color-indigo-800: var(--color-accent-800);
+  --color-indigo-900: var(--color-accent-900);
+  --color-indigo-950: var(--color-accent-950);
+  --color-fuchsia-50: var(--color-accent-50);
+  --color-fuchsia-100: var(--color-accent-100);
+  --color-fuchsia-200: var(--color-accent-200);
+  --color-fuchsia-300: var(--color-accent-300);
+  --color-fuchsia-400: var(--color-accent-400);
+  --color-fuchsia-500: var(--color-accent-500);
+  --color-fuchsia-600: var(--color-accent-600);
+  --color-fuchsia-700: var(--color-accent-700);
+  --color-fuchsia-800: var(--color-accent-800);
+  --color-fuchsia-900: var(--color-accent-900);
+  --color-fuchsia-950: var(--color-accent-950);
+
+  --color-pink-50: #fafafa;
+  --color-pink-100: #f4f4f5;
+  --color-pink-200: #e4e4e7;
+  --color-pink-300: #d4d4d8;
+  --color-pink-400: #a1a1aa;
+  --color-pink-500: #71717a;
+  --color-pink-600: #52525b;
+  --color-pink-700: #3f3f46;
+  --color-pink-800: #27272a;
+  --color-pink-900: #1c1c1f;
+  --color-pink-950: #141416;
+  --color-cyan-50: #fafafa;
+  --color-cyan-100: #f4f4f5;
+  --color-cyan-200: #e4e4e7;
+  --color-cyan-300: #d4d4d8;
+  --color-cyan-400: #a1a1aa;
+  --color-cyan-500: #71717a;
+  --color-cyan-600: #52525b;
+  --color-cyan-700: #3f3f46;
+  --color-cyan-800: #27272a;
+  --color-cyan-900: #1c1c1f;
+  --color-cyan-950: #141416;
+  --color-sky-50: #fafafa;
+  --color-sky-100: #f4f4f5;
+  --color-sky-200: #e4e4e7;
+  --color-sky-300: #d4d4d8;
+  --color-sky-400: #a1a1aa;
+  --color-sky-500: #71717a;
+  --color-sky-600: #52525b;
+  --color-sky-700: #3f3f46;
+  --color-sky-800: #27272a;
+  --color-sky-900: #1c1c1f;
+  --color-sky-950: #141416;
+  --color-teal-50: #fafafa;
+  --color-teal-100: #f4f4f5;
+  --color-teal-200: #e4e4e7;
+  --color-teal-300: #d4d4d8;
+  --color-teal-400: #a1a1aa;
+  --color-teal-500: #71717a;
+  --color-teal-600: #52525b;
+  --color-teal-700: #3f3f46;
+  --color-teal-800: #27272a;
+  --color-teal-900: #1c1c1f;
+  --color-teal-950: #141416;
 }
 
 * {
@@ -25,7 +140,7 @@ body {
   letter-spacing: -0.01em;
 }
 
-/* DaVinci Resolve Precision Matte Scrollbars */
+/* Scrollbars */
 ::-webkit-scrollbar {
   width: 5px;
   height: 5px;
@@ -41,7 +156,7 @@ body {
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #9333ea;
+  background: #4b4b57;
 }
 
 /* Checkerboard pattern for transparent canvas preview - Matte dark charcoal */
@@ -56,7 +171,7 @@ body {
   background-color: #111113;
 }
 
-/* DaVinci Resolve Keyframe Diamond */
+/* Keyframe diamond */
 .keyframe-diamond {
   width: 9px;
   height: 9px;
@@ -68,13 +183,13 @@ body {
 .keyframe-diamond:hover {
   transform: translate(-50%, -50%) rotate(45deg) scale(1.35);
   z-index: 30;
-  box-shadow: 0 0 8px rgba(168, 85, 247, 0.7);
+  box-shadow: none;
 }
 
 .keyframe-diamond.selected {
-  background-color: #c084fc !important;
+  background-color: var(--color-accent-400) !important;
   border-color: #ffffff !important;
-  box-shadow: 0 0 10px #9333ea, 0 0 0 1.5px #ffffff !important;
+  box-shadow: 0 0 0 1.5px #ffffff !important;
   z-index: 35;
 }
 
@@ -87,17 +202,17 @@ body {
   --mfx-sunken: #101013;
   --mfx-border: #24242b;
   --mfx-border-strong: #30303a;
-  --accent: #a78bfa;
+  --accent: var(--color-accent-400);
 }
 
-/* Side panels get a faint vertical sheen so they read as surfaces, not flat fills */
+/* Side panels: flat surface, separated from the stage by a hairline border */
 .mfx-sidebar {
-  background: linear-gradient(180deg, #17171b 0%, #131316 100%);
+  background: #141416;
 }
 
 /* Inspector / section cards */
 .mfx-panel {
-  --accent: #a78bfa;
+  --accent: var(--color-accent-400);
   background: var(--mfx-panel-2);
   border: 1px solid var(--mfx-border);
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.02) inset, 0 6px 18px -12px rgba(0, 0, 0, 0.8);
@@ -228,4 +343,31 @@ body {
 /* Thin, subtle scrollbars for panels */
 ::-webkit-scrollbar-thumb:hover {
   background: #4b4b57;
+}
+
+/* AI generator: moving highlight on the progress bar while the model is thinking */
+.mfx-ai-shimmer {
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.22) 50%, transparent 100%);
+  background-size: 40% 100%;
+  background-repeat: no-repeat;
+  animation: mfx-ai-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes mfx-ai-shimmer {
+  from { background-position: -40% 0; }
+  to { background-position: 140% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mfx-ai-shimmer { animation: none; }
+}
+
+/* Timeline: brief highlight on the row of a layer that was just selected */
+.mfx-track-flash > :first-child {
+  animation: mfx-track-flash 0.9s ease-out;
+}
+@keyframes mfx-track-flash {
+  0%, 30% { box-shadow: inset 0 0 0 1px var(--color-accent-500); background-color: color-mix(in srgb, var(--color-accent-500) 16%, transparent); }
+  100% { box-shadow: inset 0 0 0 1px transparent; background-color: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mfx-track-flash > :first-child { animation: none; box-shadow: inset 0 0 0 1px var(--color-accent-500); }
 }

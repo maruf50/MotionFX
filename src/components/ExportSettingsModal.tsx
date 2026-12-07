@@ -102,7 +102,7 @@ export function ExportSettingsModal() {
             <div>
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 Export Video Settings
-                <span className="text-[10px] font-mono uppercase px-1.5 py-0.2 rounded bg-purple-950/70 text-purple-300 border border-purple-700/50">
+                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-purple-950/70 text-purple-300 border border-purple-700/50">
                   Framerate Selection
                 </span>
               </h3>
@@ -140,8 +140,8 @@ export function ExportSettingsModal() {
                     className={`relative w-full text-left p-3.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between ${
                       isSelected
                         ? opt.isUltra
-                          ? 'bg-gradient-to-r from-amber-950/30 via-[#201c18] to-[#1a1a1f] border-amber-500/60 shadow-lg shadow-amber-950/20 ring-1 ring-amber-500/40'
-                          : 'bg-gradient-to-r from-purple-950/40 via-[#1c1a24] to-[#18181d] border-purple-500/60 shadow-lg shadow-purple-950/30 ring-1 ring-purple-500/40'
+                          ? 'bg-amber-950 border-amber-500/60 shadow-lg ring-1 ring-amber-500/40'
+                          : 'bg-purple-950 border-purple-500/60 shadow-lg ring-1 ring-purple-500/40'
                         : 'bg-[#121215] hover:bg-[#1a1a1f] border-[#26262c] text-zinc-400 hover:text-zinc-200'
                     }`}
                   >
@@ -179,7 +179,7 @@ export function ExportSettingsModal() {
                           </span>
 
                           <span
-                            className={`text-[10px] font-mono px-2 py-0.5 rounded border uppercase tracking-wider font-semibold ${
+                            className={`text-[10px] font-mono px-2 py-0.5 rounded border font-semibold ${
                               isSelected
                                 ? opt.isUltra
                                   ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
@@ -226,7 +226,7 @@ export function ExportSettingsModal() {
 
           {/* Render Specifications Summary */}
           <div className="bg-[#101013] border border-[#242429] rounded-xl p-3.5 space-y-2">
-            <span className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider block">
+            <span className="text-[11px] font-semibold text-zinc-400 block">
               Render Specifications
             </span>
 
@@ -302,8 +302,8 @@ export function ExportSettingsModal() {
               disabled={layers.length === 0 || exportProgress.isExporting}
               className={`text-xs font-bold px-5 py-2 rounded-lg transition flex items-center gap-2 cursor-pointer shadow-lg disabled:opacity-40 disabled:cursor-not-allowed ${
                 exportFps >= 120
-                  ? 'bg-gradient-to-r from-amber-600 via-amber-500 to-purple-600 hover:from-amber-500 hover:to-purple-500 text-white shadow-amber-950/40 border border-amber-400/40'
-                  : 'bg-purple-600 hover:bg-purple-500 text-white shadow-purple-950/50 border border-purple-400/30'
+                  ? 'bg-amber-600 hover:bg-amber-500 text-white border border-amber-400/40'
+                  : 'bg-accent-600 hover:bg-accent-700 text-white border border-purple-400/30'
               }`}
             >
               <Film className="w-4 h-4" />

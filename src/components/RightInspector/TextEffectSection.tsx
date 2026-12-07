@@ -4,7 +4,7 @@ import React from 'react';
 import { Wand2, Diamond, Play, Zap } from 'lucide-react';
 import { useMotion } from '@/context/MotionContext';
 import { TextEffect, TextAlign } from '@/types/motion';
-import { SliderRow, ToggleRow, Segmented, SubLabel } from './ui';
+import { SliderRow, ToggleRow, Segmented, SubLabel, RangeField } from './ui';
 import { GoogleFontPicker } from '@/components/common/GoogleFontPicker';
 import { ColorPickerWithAlpha } from './ColorPickerWithAlpha';
 import { getInterpolatedValue, hasKeyframeAtTime } from '@/modules/keyframes/evaluator';
@@ -26,7 +26,7 @@ export function TextEffectSection() {
 
   return (
     <div className="mfx-panel p-2.5 rounded-lg space-y-2.5">
-      <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
+      <span className="text-[11px] font-semibold text-zinc-300 flex items-center gap-1.5">
         <Wand2 className="w-3 h-3 text-purple-400" />
         Kinetic Text & Effects
       </span>
@@ -323,17 +323,15 @@ export function TextEffectSection() {
         </div>
 
         <div className="flex items-center gap-2">
-          <input
-            type="range"
+          <RangeField
             min="0.25"
             max="3.0"
             step="0.05"
             value={selectedLayer.textSpeed || 1.0}
             onChange={(e) => {
-              const val = Math.max(0.25, Math.min(3.0, parseFloat(e.target.value) || 1.0));
+              const val = Math.max(0.01, parseFloat(e.target.value) || 1.0);
               updateLayer(selectedLayer.id, { textSpeed: Math.round(val * 100) / 100 });
             }}
-            className="w-full accent-purple-500 cursor-pointer h-1.5 bg-[#25252e] rounded"
           />
         </div>
 
@@ -369,7 +367,7 @@ export function TextEffectSection() {
               onClick={() => toggleKeyframe(selectedLayer.id, 'textProgress')}
               className={`p-0.5 rounded transition cursor-pointer ${
                 hasKf
-                  ? 'text-purple-400 hover:text-purple-300'
+                  ? 'text-purple-400 hover:text-zinc-100'
                   : 'text-zinc-500 hover:text-zinc-300'
               }`}
               title={hasKf ? 'Keyframe set at playhead (click to remove)' : 'Add keyframe at playhead'}

@@ -1,4 +1,4 @@
-import { AnimatableProp, Layer, TransformState } from '@/types/motion';
+import { AnimatableProp, Keyframe, Layer, TransformState } from '@/types/motion';
 import { Easings } from '../easing/easings';
 
 export function uid(prefix: string = 'lyr'): string {
@@ -440,4 +440,105 @@ export function hasKeyframeAtTime(
   tolerance = 0.04
 ): boolean {
   return layer.keyframes[prop]?.some(k => Math.abs(k.time - time) < tolerance) ?? false;
+}
+
+const IDENTITY_POSE: TransformState = { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0, opacity: 1 };
+
+/**
+ * Re-expresses a layer's own transform (position, scale, rotation, opacity — keyframes
+ * included) from the space of one parent into the space of another, so reparenting
+ * leaves the layer exactly where it is on screen and keeps its animation.
+ *
+ * Like After Effects, both parents are frozen at their pose at the moment of parenting
+ * (`fromParent` / `toParent`, world transforms; null means "no parent"). Every keyframe
+ * is mapped through that same fixed change of basis, so the child's own motion is
+ * preserved and from then on the child follows whatever the new parent does.
+ */
+export function rebaseLayerTransform(
+  layer: Layer,
+  fromParent: TransformState | null,
+  toParent: TransformState | null
+): Pick<Layer, 'x' | 'y' | 'scaleX' | 'scaleY' | 'rotation' | 'opacity' | 'keyframes'> {
+  const a = fromParent ?? IDENTITY_POSE;
+  const b = toParent ?? IDENTITY_POSE;
+  const safe = (n: number) => (Math.abs(n) < 0.001 ? (n < 0 ? -0.001 : 0.001) : n);
+
+  // local (in A) -> world -> local (in B)
+  const mapPoint = (lx: number, ly: number) => {
+    const ra = (a.rotation * Math.PI) / 180;
+    const sx = lx * a.scaleX;
+    const sy = ly * a.scaleY;
+    const wx = a.x + (sx * Math.cos(ra) - sy * Math.sin(ra));
+    const wy = a.y + (sx * Math.sin(ra) + sy * Math.cos(ra));
+    const rb = (-b.rotation * Math.PI) / 180;
+    const dx = wx - b.x;
+    const dy = wy - b.y;
+    return {
+      x: (dx * Math.cos(rb) - dy * Math.sin(rb)) / safe(b.scaleX),
+      y: (dx * Math.sin(rb) + dy * Math.cos(rb)) / safe(b.scaleY),
+    };
+  };
+  const round = (n: number, p = 100) => Math.round(n * p) / p;
+  const withEasing = <K extends { time: number; value: number }>(k: K, easing: Keyframe['easing']) =>
+    easing ? { ...k, easing } : k;
+
+  const kf = layer.keyframes || {};
+  const keyframes = { ...kf };
+
+  // Position. With no relative rotation each axis maps on its own, so keyframes stay as they
+  // are. A relative rotation mixes x and y, so both axes get keys at the same times (the union
+  // of their key times); an affine map of two curves that share times and easing is exact.
+  const xs = kf.x ?? [];
+  const ys = kf.y ?? [];
+  const mixesAxes = Math.abs(Math.sin(((a.rotation - b.rotation) * Math.PI) / 180)) > 1e-6;
+  if (mixesAxes && (xs.length || ys.length)) {
+    const sameTiming =
+      !xs.length ||
+      !ys.length ||
+      (xs.length === ys.length && xs.every((k, i) => k.time === ys[i].time && k.easing === ys[i].easing));
+    let times: number[];
+    let easingAt: (own: typeof xs, other: typeof xs, time: number) => Keyframe['easing'];
+    if (sameTiming) {
+      // One axis static, or both share times and easing: re-using those keys stays exact.
+      times = [...new Set([...xs, ...ys].map((k) => k.time))].sort((p, q) => p - q);
+      easingAt = (own, other, time) => (own.find((k) => k.time === time) ?? other.find((k) => k.time === time))?.easing;
+    } else {
+      // Differently timed axes can't share eased segments, so bake the motion at 10 keys/s.
+      const first = Math.min(xs[0].time, ys[0].time);
+      const last = Math.max(xs[xs.length - 1].time, ys[ys.length - 1].time);
+      const steps = Math.max(1, Math.ceil((last - first) * 10));
+      times = Array.from({ length: steps + 1 }, (_, i) => round(first + ((last - first) * i) / steps, 1000));
+      easingAt = () => 'linear';
+    }
+    const pts = times.map((time) => mapPoint(getInterpolatedValue(layer, 'x', time), getInterpolatedValue(layer, 'y', time)));
+    keyframes.x = times.map((time, i) => withEasing({ time, value: round(pts[i].x) }, easingAt(xs, ys, time)));
+    keyframes.y = times.map((time, i) => withEasing({ time, value: round(pts[i].y) }, easingAt(ys, xs, time)));
+  } else {
+    if (xs.length) keyframes.x = xs.map((k) => ({ ...k, value: round(mapPoint(k.value, 0).x) }));
+    if (ys.length) keyframes.y = ys.map((k) => ({ ...k, value: round(mapPoint(0, k.value).y) }));
+  }
+  const base = mapPoint(layer.x ?? 0, layer.y ?? 0);
+
+  const scaleXF = a.scaleX / safe(b.scaleX);
+  const scaleYF = a.scaleY / safe(b.scaleY);
+  const rotD = a.rotation - b.rotation;
+  const opF = b.opacity > 0 ? a.opacity / b.opacity : 1;
+  const mapList = (prop: AnimatableProp, f: (v: number) => number) => {
+    const list = kf[prop];
+    if (list?.length) keyframes[prop] = list.map((k) => ({ ...k, value: f(k.value) }));
+  };
+  mapList('scaleX', (v) => round(v * scaleXF, 1000));
+  mapList('scaleY', (v) => round(v * scaleYF, 1000));
+  mapList('rotation', (v) => round(v + rotD));
+  mapList('opacity', (v) => round(v * opF));
+
+  return {
+    x: round(base.x),
+    y: round(base.y),
+    scaleX: round((layer.scaleX ?? 1) * scaleXF, 1000),
+    scaleY: round((layer.scaleY ?? 1) * scaleYF, 1000),
+    rotation: round((layer.rotation ?? 0) + rotD),
+    opacity: round((layer.opacity ?? 1) * opF),
+    keyframes,
+  };
 }

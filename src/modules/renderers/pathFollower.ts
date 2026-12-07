@@ -2,6 +2,7 @@ import { Layer, PathPoint, FollowerType } from '@/types/motion';
 import { drawPolygonOrStar } from './shapes';
 import { getInterpolatedValue } from '../keyframes/evaluator';
 import { resolveColorOrGradient } from './gradients';
+import { getSceneLayer, drawNestedLayer, getRegisteredDimensions, getSceneDuration } from './registry';
 
 // Image cache for follower images
 const imageCache: Record<string, HTMLImageElement> = {};
@@ -285,6 +286,45 @@ function drawFollowerItem(
 }
 
 /**
+ * Draws a scene layer as follower item `index` (layers are cycled in order). The layer is
+ * rendered live, with its own animation, and scaled to the item size unless fit is 'original'.
+ * Falls back to a hollow marker when no (valid) layer is chosen, so the path stays visible.
+ */
+function drawFollowerLayer(
+  ctx: CanvasRenderingContext2D,
+  host: Layer,
+  index: number,
+  time: number,
+  size: number,
+  color: string
+) {
+  const ids = (host.followerLayerIds ?? []).filter((id) => id !== host.id);
+  const src = ids.length ? getSceneLayer(ids[index % ids.length]) : undefined;
+  if (!src) {
+    const hs = Math.max(2, size / 2);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.arc(0, 0, hs, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    return;
+  }
+  if (host.followerLayerFit !== 'original') {
+    const dims = getRegisteredDimensions(ctx, src);
+    const k = size / Math.max(1, dims.width, dims.height);
+    ctx.scale(k, k);
+  }
+  const rot = host.followerLayerRotation ?? 0;
+  if (rot) ctx.rotate((rot * Math.PI) / 180);
+  if (host.followerLayerFlipX || host.followerLayerFlipY) {
+    ctx.scale(host.followerLayerFlipX ? -1 : 1, host.followerLayerFlipY ? -1 : 1);
+  }
+  drawNestedLayer(ctx, src, time, getSceneDuration());
+}
+
+/**
  * Main renderer for PathFollower ("Move Along Path").
  * Renders the guide path line, and multiple follower shapes/images
  * traveling along it with customizable fade-out at the end.
@@ -345,12 +385,12 @@ export function renderPathFollower(
   }
 
   // 2. Render Multiple Followers Moving Along the Path
-  const followerCount = Math.max(1, Math.min(30, layer.followerCount ?? 5));
+  const followerCount = Math.max(1, Math.min(500, layer.followerCount ?? 5));
   const followerType: FollowerType = layer.followerType || 'circle';
   const followerSize = layer.followerSize ?? 22;
   const followerColor = layer.followerColor || layer.fill || '#38bdf8';
   const speed = Math.max(0.2, layer.followerSpeed ?? 3.0); // seconds per cycle
-  const spacing = Math.max(0.01, Math.min(0.5, layer.followerSpacing ?? 0.14));
+  const spacing = Math.max(0.001, layer.followerSpacing ?? 0.14);
   const fadeStart = Math.max(0.1, Math.min(0.98, layer.followerFadeStart ?? 0.75));
   const fadeIn = layer.followerFadeIn ?? true;
   const scaleDown = layer.followerScaleDown ?? true;
@@ -396,15 +436,19 @@ export function renderPathFollower(
     ctx.scale(scale, scale);
     ctx.globalAlpha = (ctx.globalAlpha || 1.0) * alpha;
 
-    drawFollowerItem(
-      ctx,
-      followerType,
-      followerSize,
-      followerColor,
-      layer.followerEmoji,
-      layer.followerImageSrc,
-      onImageLoad
-    );
+    if (followerType === 'layer') {
+      drawFollowerLayer(ctx, layer, i, time, followerSize, followerColor);
+    } else {
+      drawFollowerItem(
+        ctx,
+        followerType,
+        followerSize,
+        followerColor,
+        layer.followerEmoji,
+        layer.followerImageSrc,
+        onImageLoad
+      );
+    }
 
     ctx.restore();
   }

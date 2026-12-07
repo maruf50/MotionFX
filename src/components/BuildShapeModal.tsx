@@ -512,7 +512,7 @@ export function BuildShapeModal() {
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-sm font-bold text-white tracking-tight">Build Custom Shape</h3>
-                <span className="text-[9px] font-mono uppercase px-1.5 py-0.2 rounded bg-purple-950/60 text-purple-300 border border-purple-700/50">
+                <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-purple-950/60 text-purple-300 border border-purple-700/50">
                   Vector Studio
                 </span>
               </div>
@@ -551,7 +551,7 @@ export function BuildShapeModal() {
               onClick={() => setTool('select')}
               className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
                 tool === 'select'
-                  ? 'bg-purple-600 text-white shadow-md shadow-purple-950/40'
+                  ? 'bg-purple-600 text-white shadow-md'
                   : 'text-zinc-400 hover:text-zinc-200'
               }`}
               title="Select & Move Vertices (V)"
@@ -565,7 +565,7 @@ export function BuildShapeModal() {
               onClick={() => setTool('pen')}
               className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
                 tool === 'pen'
-                  ? 'bg-purple-600 text-white shadow-md shadow-purple-950/40'
+                  ? 'bg-purple-600 text-white shadow-md'
                   : 'text-zinc-400 hover:text-zinc-200'
               }`}
               title="Pen Tool — Click to place Bézier anchors (P)"
@@ -579,7 +579,7 @@ export function BuildShapeModal() {
               onClick={() => setTool('brush')}
               className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
                 tool === 'brush'
-                  ? 'bg-purple-600 text-white shadow-md shadow-purple-950/40'
+                  ? 'bg-purple-600 text-white shadow-md'
                   : 'text-zinc-400 hover:text-zinc-200'
               }`}
               title="Freehand Pencil / Brush Tool (B)"
@@ -593,7 +593,7 @@ export function BuildShapeModal() {
               onClick={() => setTool('eraser')}
               className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
                 tool === 'eraser'
-                  ? 'bg-purple-600 text-white shadow-md shadow-purple-950/40'
+                  ? 'bg-purple-600 text-white shadow-md'
                   : 'text-zinc-400 hover:text-zinc-200'
               }`}
               title="Eraser Tool (E)"
@@ -605,7 +605,7 @@ export function BuildShapeModal() {
 
           {/* Primitives Spawn Buttons */}
           <div className="flex items-center gap-1 bg-[#181921] px-2 py-1 rounded-xl border border-[#272935]">
-            <span className="text-[10px] text-zinc-500 font-semibold uppercase mr-1">Presets:</span>
+            <span className="text-[10px] text-zinc-500 font-semibold mr-1">Presets:</span>
 
             <button
               type="button"
@@ -727,7 +727,7 @@ export function BuildShapeModal() {
             <div className="space-y-4">
               {/* Shape Name */}
               <div>
-                <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 block mb-1">
+                <label className="text-[11px] font-semibold text-zinc-400 block mb-1">
                   Shape Name
                 </label>
                 <input
@@ -740,7 +740,7 @@ export function BuildShapeModal() {
 
               {/* Fill & Stroke */}
               <div className="space-y-2.5 pt-2 border-t border-[#22242e]">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                <div className="text-[11px] font-semibold text-zinc-400">
                   Appearance
                 </div>
 
@@ -792,7 +792,7 @@ export function BuildShapeModal() {
 
               {/* Transform Quick Buttons */}
               <div className="space-y-2 pt-2 border-t border-[#22242e]">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                <div className="text-[11px] font-semibold text-zinc-400">
                   Geometry
                 </div>
 
@@ -890,7 +890,7 @@ export function BuildShapeModal() {
             type="button"
             onClick={handleAddToScene}
             disabled={points.length === 0}
-            className="px-5 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-purple-950/50 transition cursor-pointer disabled:opacity-40"
+            className="px-5 py-2 rounded-xl bg-accent-600 hover:bg-accent-700 text-white font-bold text-xs flex items-center gap-2 shadow-lg transition cursor-pointer disabled:opacity-40"
           >
             <Sparkles className="w-4 h-4 text-purple-200" />
             <span>Add Built Shape to Scene</span>

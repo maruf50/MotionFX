@@ -4,6 +4,7 @@ import { setSceneLayers, setSceneDuration, registerLayerDrawer, getSceneLayers, 
 import { renderShapeLayer } from './shapes';
 import { renderTextLayer, getTextLines } from './text';
 import { renderImageLayer } from './media';
+import { renderVideoLayer } from './video';
 import { getBranchEndpoints } from './branching';
 import { applyLayerFilter } from './filters';
 import { resolveColorOrGradient } from './gradients';
@@ -444,6 +445,8 @@ function drawLayerBody(
     ctx.restore();
   } else if (layer.type === 'image') {
     renderImageLayer(ctx, layer, time, onImageLoad, tr);
+  } else if (layer.type === 'video') {
+    renderVideoLayer(ctx, layer, tr);
   }
 }
 

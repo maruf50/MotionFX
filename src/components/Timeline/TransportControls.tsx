@@ -108,7 +108,7 @@ export function TransportControls() {
 
         <button
           onClick={togglePlay}
-          className="w-8 h-7 rounded bg-purple-600 hover:bg-purple-500 text-white flex items-center justify-center shadow-md shadow-purple-950/50 transition cursor-pointer"
+          className="w-8 h-7 rounded bg-accent-600 hover:bg-accent-700 text-white flex items-center justify-center shadow-md transition cursor-pointer"
           title={isPlaying ? 'Pause (Space)' : 'Play (Space)'}
         >
           {isPlaying ? (
@@ -153,7 +153,7 @@ export function TransportControls() {
         <button
           onClick={() => selectedLayerId && keyAllTransformProps(selectedLayerId)}
           disabled={!selectedLayerId}
-          className="text-xs px-2.5 py-1 rounded bg-[#1c1c20] hover:bg-[#25252b] disabled:opacity-30 disabled:cursor-not-allowed text-zinc-200 hover:text-purple-300 border border-[#28282e] hover:border-purple-500/40 flex items-center gap-1.5 transition cursor-pointer"
+          className="text-xs px-2.5 py-1 rounded bg-[#1c1c20] hover:bg-[#25252b] disabled:opacity-30 disabled:cursor-not-allowed text-zinc-200 hover:text-zinc-100 border border-[#28282e] hover:border-purple-500/40 flex items-center gap-1.5 transition cursor-pointer"
           title="Insert keyframes for all transform properties at current playhead"
         >
           <Diamond className="w-3 h-3 fill-purple-400 text-purple-400" />
@@ -165,7 +165,7 @@ export function TransportControls() {
           onClick={toggleAutoKeyframe}
           className={`text-xs px-2.5 py-1 rounded border flex items-center gap-1.5 transition cursor-pointer ${
             isAutoKeyframe
-              ? 'bg-rose-950/40 text-rose-300 border-rose-500/60 shadow-sm shadow-rose-950/50'
+              ? 'bg-rose-950/40 text-rose-300 border-rose-500/60 shadow-sm'
               : 'bg-[#1c1c20] hover:bg-[#25252b] text-zinc-400 hover:text-zinc-200 border-[#28282e]'
           }`}
           title={
@@ -181,7 +181,7 @@ export function TransportControls() {
           />
           <span className="font-medium">Auto Keyframe</span>
           <span
-            className={`text-[9px] px-1 py-0.2 rounded font-mono uppercase font-bold ${
+            className={`text-[9px] px-1 py-0.2 rounded font-mono font-bold ${
               isAutoKeyframe ? 'bg-rose-500/20 text-rose-300' : 'bg-zinc-800 text-zinc-500'
             }`}
           >
@@ -251,7 +251,7 @@ export function TransportControls() {
           disabled={!selectedLayerId}
           className={`text-xs px-2 py-1 rounded border transition flex items-center gap-1.5 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
             selectedLayer?.fadeInOut
-              ? 'bg-amber-950/40 text-amber-300 border-amber-500/60 shadow-sm shadow-amber-950/50'
+              ? 'bg-amber-950/40 text-amber-300 border-amber-500/60 shadow-sm'
               : 'bg-[#1c1c20] hover:bg-[#25252b] text-zinc-400 hover:text-zinc-200 border-[#28282e]'
           }`}
           title={
@@ -279,7 +279,7 @@ export function TransportControls() {
           disabled={!selectedLayerId}
           className={`text-xs px-2 py-1 rounded border transition flex items-center gap-1.5 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
             selectedLayer?.scaleInOut
-              ? 'bg-cyan-950/40 text-cyan-300 border-cyan-500/60 shadow-sm shadow-cyan-950/50'
+              ? 'bg-cyan-950/40 text-cyan-300 border-cyan-500/60 shadow-sm'
               : 'bg-[#1c1c20] hover:bg-[#25252b] text-zinc-400 hover:text-zinc-200 border-[#28282e]'
           }`}
           title={
@@ -364,7 +364,7 @@ export function TransportControls() {
         {/* Duration Presets Dropdown Menu */}
         {isDurationDropdownOpen && (
           <div className="absolute right-0 bottom-full mb-1.5 w-64 bg-[#18181c] border border-[#2b2b32] rounded-xl shadow-2xl p-2.5 z-50 text-xs animate-in fade-in zoom-in-95 duration-100">
-            <div className="px-2 py-1 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider border-b border-[#242428] flex items-center justify-between mb-2">
+            <div className="px-2 py-1 text-[10px] font-semibold text-zinc-400 border-b border-[#242428] flex items-center justify-between mb-2">
               <span>Duration Presets</span>
               <span className="font-mono text-purple-300">{duration.toFixed(1)}s active</span>
             </div>
@@ -426,7 +426,7 @@ export function TransportControls() {
                 <button
                   type="button"
                   onClick={() => applyCustomDuration(customInput)}
-                  className="px-3 py-1 bg-purple-600 hover:bg-purple-500 text-white font-medium rounded text-xs transition cursor-pointer shrink-0"
+                  className="px-3 py-1 bg-accent-600 hover:bg-accent-700 text-white font-medium rounded text-xs transition cursor-pointer shrink-0"
                 >
                   Set
                 </button>

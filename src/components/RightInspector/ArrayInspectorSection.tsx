@@ -20,6 +20,7 @@ import { useMotion } from '@/context/MotionContext';
 import { ArrayItemShape, ArrayAnimType, ArrayElementItem, ArrayElementKind } from '@/types/motion';
 import { getInterpolatedValue, uid } from '@/modules/keyframes/evaluator';
 import { ColorPickerWithAlpha } from './ColorPickerWithAlpha';
+import { RangeField } from './ui';
 
 export function ArrayInspectorSection() {
   const {
@@ -190,7 +191,7 @@ export function ArrayInspectorSection() {
     <div className="mfx-panel p-2.5 rounded-lg space-y-3">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
+        <span className="text-[11px] font-semibold text-zinc-300 flex items-center gap-1.5">
           <Grid className="w-3.5 h-3.5 text-purple-400" />
           Array & Grid Matrix
         </span>
@@ -284,31 +285,31 @@ export function ArrayInspectorSection() {
 
           {/* Preset Combos */}
           <div className="flex items-center justify-between pt-1 border-t border-[#24242a]">
-            <span className="text-[10px] text-zinc-400 uppercase font-mono">Quick Combos:</span>
+            <span className="text-[11px] text-zinc-500">Quick fill</span>
             <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => applyPreset('tech')}
-                className="px-1.5 py-0.5 rounded text-[10px] bg-[#141418] border border-[#2b2b34] hover:bg-[#202028] text-amber-300 cursor-pointer"
+                className="px-1.5 py-0.5 rounded text-[10px] bg-[#141418] border border-[#2b2b34] hover:bg-[#202028] text-zinc-300 cursor-pointer"
                 title="Tech icons pool"
               >
-                ⚡ Tech
+                Tech
               </button>
               <button
                 type="button"
                 onClick={() => applyPreset('letters')}
-                className="px-1.5 py-0.5 rounded text-[10px] bg-[#141418] border border-[#2b2b34] hover:bg-[#202028] text-blue-300 cursor-pointer"
+                className="px-1.5 py-0.5 rounded text-[10px] bg-[#141418] border border-[#2b2b34] hover:bg-[#202028] text-zinc-300 cursor-pointer"
                 title="Letter word pool"
               >
-                🔤 Words
+                Words
               </button>
               <button
                 type="button"
                 onClick={() => applyPreset('geometric')}
-                className="px-1.5 py-0.5 rounded text-[10px] bg-[#141418] border border-[#2b2b34] hover:bg-[#202028] text-purple-300 cursor-pointer"
+                className="px-1.5 py-0.5 rounded text-[10px] bg-[#141418] border border-[#2b2b34] hover:bg-[#202028] text-zinc-300 cursor-pointer"
                 title="Geometric combo pool"
               >
-                🔷 Geometrics
+                Shapes
               </button>
             </div>
           </div>
@@ -367,7 +368,7 @@ export function ArrayInspectorSection() {
                       <span className="text-[10px] font-mono px-1 py-0.2 rounded bg-zinc-800 text-zinc-400">
                         #{idx + 1}
                       </span>
-                      <span className="text-xs font-semibold text-zinc-200 uppercase font-mono">
+                      <span className="text-xs font-semibold text-zinc-200 font-mono">
                         {elem.kind}
                       </span>
                     </div>
@@ -576,15 +577,13 @@ export function ArrayInspectorSection() {
               )}
             </div>
             {randomSize && (
-              <input
-                type="range"
+              <RangeField
                 min="10"
                 max="75"
                 value={sizeVariance}
                 onChange={(e) =>
                   updateLayer(selectedLayer.id, { arraySizeVariance: (parseInt(e.target.value, 10) || 35) / 100 })
                 }
-                className="w-full accent-purple-500 cursor-pointer"
               />
             )}
           </div>
@@ -606,15 +605,13 @@ export function ArrayInspectorSection() {
                 <span className="text-[11px] font-mono text-zinc-400">{itemRotation}°</span>
               </div>
             </div>
-            <input
-              type="range"
+            <RangeField
               min="0"
               max="360"
               value={itemRotation}
               onChange={(e) =>
                 updateLayer(selectedLayer.id, { arrayItemRotation: parseInt(e.target.value, 10) || 0 })
               }
-              className="w-full accent-purple-500 cursor-pointer"
             />
           </div>
         </div>
@@ -627,24 +624,20 @@ export function ArrayInspectorSection() {
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="text-[11px] text-zinc-400 block mb-1">Rows: {rows}</label>
-              <input
-                type="range"
+              <RangeField
                 min="1"
                 max="16"
                 value={rows}
                 onChange={(e) => updateLayer(selectedLayer.id, { arrayRows: parseInt(e.target.value, 10) || 1 })}
-                className="w-full accent-purple-500 cursor-pointer"
               />
             </div>
             <div>
               <label className="text-[11px] text-zinc-400 block mb-1">Cols: {cols}</label>
-              <input
-                type="range"
+              <RangeField
                 min="1"
                 max="16"
                 value={cols}
                 onChange={(e) => updateLayer(selectedLayer.id, { arrayCols: parseInt(e.target.value, 10) || 1 })}
-                className="w-full accent-purple-500 cursor-pointer"
               />
             </div>
           </div>
@@ -653,24 +646,20 @@ export function ArrayInspectorSection() {
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="text-[11px] text-zinc-400 block mb-1">Item Size: {itemSize}px</label>
-              <input
-                type="range"
+              <RangeField
                 min="8"
                 max="64"
                 value={itemSize}
                 onChange={(e) => updateLayer(selectedLayer.id, { arrayItemSize: parseInt(e.target.value, 10) || 20 })}
-                className="w-full accent-purple-500 cursor-pointer"
               />
             </div>
             <div>
               <label className="text-[11px] text-zinc-400 block mb-1">Cell Gap: {gap}px</label>
-              <input
-                type="range"
+              <RangeField
                 min="2"
                 max="50"
                 value={gap}
                 onChange={(e) => updateLayer(selectedLayer.id, { arrayGap: parseInt(e.target.value, 10) || 10 })}
-                className="w-full accent-purple-500 cursor-pointer"
               />
             </div>
           </div>
@@ -700,26 +689,22 @@ export function ArrayInspectorSection() {
           <div className="grid grid-cols-2 gap-2 pt-1 border-t border-[#28282e]">
             <div>
               <label className="text-[11px] text-zinc-400 block mb-1">Cycle Duration: {duration}s</label>
-              <input
-                type="range"
+              <RangeField
                 min="0.5"
                 max="8"
                 step="0.5"
                 value={duration}
                 onChange={(e) => updateLayer(selectedLayer.id, { arrayAnimDuration: parseFloat(e.target.value) || 2.5 })}
-                className="w-full accent-purple-500 cursor-pointer"
               />
             </div>
             <div>
               <label className="text-[11px] text-zinc-400 block mb-1">Stagger Delay: {stagger.toFixed(2)}s</label>
-              <input
-                type="range"
+              <RangeField
                 min="0.01"
                 max="0.3"
                 step="0.01"
                 value={stagger}
                 onChange={(e) => updateLayer(selectedLayer.id, { arrayAnimStagger: parseFloat(e.target.value) || 0.08 })}
-                className="w-full accent-purple-500 cursor-pointer"
               />
             </div>
           </div>
@@ -749,7 +734,7 @@ export function ArrayInspectorSection() {
             <button
               type="button"
               onClick={() => addStartAndEndKeyframes(selectedLayer.id, 'arrayProgress', 0, 100, duration)}
-              className="text-[9px] px-1.5 py-0.5 rounded bg-[#1e1e24] hover:bg-purple-950 text-zinc-300 hover:text-purple-300 border border-[#303038] hover:border-purple-600 transition"
+              className="text-[9px] px-1.5 py-0.5 rounded bg-[#1e1e24] hover:bg-purple-950 text-zinc-300 hover:text-zinc-100 border border-[#303038] hover:border-purple-600 transition"
               title="Add 0% start and 100% end keyframes"
             >
               0%→100%

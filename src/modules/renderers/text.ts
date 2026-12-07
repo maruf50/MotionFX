@@ -50,11 +50,11 @@ export function renderTextLayer(
   const fontSize = layer.fontSize || 48;
   let lines = getTextLines(layer);
   let effect = layer.textEffect || 'none';
-  const speed = Math.max(0.1, Math.min(10, layer.textSpeed || 1.0));
+  const speed = Math.max(0.01, layer.textSpeed || 1.0);
   const spacing = layer.letterSpacing ?? 0;
   const lineH = fontSize * (layer.lineHeight ?? 1.25);
   const align = layer.textAlign || 'center';
-  const stagger = Math.max(0.05, Math.min(1.5, layer.textStagger ?? 0.7));
+  const stagger = Math.max(0, layer.textStagger ?? 0.7);
 
   // Keyframable text animation progress (0 to 100%)
   const hasTextKf = Boolean(layer.keyframes?.textProgress && layer.keyframes.textProgress.length > 0);

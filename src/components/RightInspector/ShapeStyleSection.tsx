@@ -5,6 +5,7 @@ import { Shapes, PenTool, RotateCcw, Check } from 'lucide-react';
 import { useMotion } from '@/context/MotionContext';
 import { BorderStyle } from '@/types/motion';
 import { ColorPickerWithAlpha } from './ColorPickerWithAlpha';
+import { RangeField } from './ui';
 
 export function ShapeStyleSection() {
   const { selectedLayer, updateLayer } = useMotion();
@@ -16,7 +17,7 @@ export function ShapeStyleSection() {
 
   return (
     <div className="mfx-panel p-2.5 rounded-lg space-y-2.5">
-      <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
+      <span className="text-[11px] font-semibold text-zinc-300 flex items-center gap-1.5">
         <Shapes className="w-3 h-3 text-purple-400" />
         Appearance & Borders
       </span>
@@ -120,10 +121,8 @@ export function ShapeStyleSection() {
         <div>
           <div className="flex justify-between text-[11px] text-zinc-400 mb-1">
             <span>Points / Sides</span>
-            <span className="font-mono text-white">{selectedLayer.sides || 5}</span>
           </div>
-          <input
-            type="range"
+          <RangeField
             min="3"
             max="12"
             step="1"
@@ -131,7 +130,6 @@ export function ShapeStyleSection() {
             onChange={(e) =>
               updateLayer(selectedLayer.id, { sides: parseInt(e.target.value, 10) })
             }
-            className="w-full accent-purple-500 cursor-pointer"
           />
         </div>
       )}
@@ -155,10 +153,8 @@ export function ShapeStyleSection() {
       <div>
         <div className="flex justify-between text-[11px] text-zinc-400 mb-1">
           <span>Round Borders (Radius)</span>
-          <span className="font-mono text-purple-300">{selectedLayer.borderRadius}px</span>
         </div>
-        <input
-          type="range"
+        <RangeField
           min="0"
           max="500"
           step="1"
@@ -166,7 +162,7 @@ export function ShapeStyleSection() {
           onChange={(e) =>
             updateLayer(selectedLayer.id, { borderRadius: parseInt(e.target.value, 10) })
           }
-          className="w-full accent-purple-500 cursor-pointer"
+          unit="px"
         />
       </div>
 

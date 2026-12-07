@@ -924,7 +924,7 @@ export default function ShapeBuilderPage() {
 
         {/* Primitive Shapes Quick-Spawn Row */}
         <div className="hidden lg:flex items-center gap-1.5 bg-[#090a0f] px-3 py-1 rounded-lg border border-[#1e2130]">
-          <span className="text-[11px] font-semibold uppercase text-slate-400 mr-1 flex items-center gap-1">
+          <span className="text-[11px] font-semibold text-slate-400 mr-1 flex items-center gap-1">
             <Plus className="w-3.5 h-3.5 text-amber-400" />
             Add Primitives:
           </span>
@@ -1000,7 +1000,7 @@ export default function ShapeBuilderPage() {
 
           <button
             onClick={handleMergeAndAddToScene}
-            className="px-4 py-1.5 rounded-lg bg-gradient-to-r from-amber-500 via-orange-500 to-indigo-600 hover:from-amber-400 hover:to-indigo-500 text-white font-semibold text-xs flex items-center gap-1.5 shadow-lg shadow-amber-500/20 transition cursor-pointer"
+            className="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-white font-semibold text-xs flex items-center gap-1.5 shadow-lg transition cursor-pointer"
             title="Merge all layers together and export as compound shape into your motion graphics scene"
           >
             <Combine className="w-3.5 h-3.5" />
@@ -1017,7 +1017,7 @@ export default function ShapeBuilderPage() {
             onClick={() => setTool('select')}
             className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${
               tool === 'select'
-                ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30'
+                ? 'bg-indigo-600 text-white shadow-lg'
                 : 'text-slate-400 hover:bg-[#171925] hover:text-white'
             }`}
             title="Selection Tool (V) — Move & select whole shapes or anchor points"
@@ -1029,7 +1029,7 @@ export default function ShapeBuilderPage() {
             onClick={() => setTool('pen')}
             className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${
               tool === 'pen'
-                ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30'
+                ? 'bg-indigo-600 text-white shadow-lg'
                 : 'text-slate-400 hover:bg-[#171925] hover:text-white'
             }`}
             title="Pen Tool (P) — Click to add anchor vertices"
@@ -1041,7 +1041,7 @@ export default function ShapeBuilderPage() {
             onClick={() => setTool('brush')}
             className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${
               tool === 'brush'
-                ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30'
+                ? 'bg-indigo-600 text-white shadow-lg'
                 : 'text-slate-400 hover:bg-[#171925] hover:text-white'
             }`}
             title="Freehand Pencil / Brush Tool (B)"
@@ -1053,7 +1053,7 @@ export default function ShapeBuilderPage() {
             onClick={() => setTool('eraser')}
             className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${
               tool === 'eraser'
-                ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30'
+                ? 'bg-indigo-600 text-white shadow-lg'
                 : 'text-slate-400 hover:bg-[#171925] hover:text-white'
             }`}
             title="Eraser Tool (E) — Drag to erase vertices"
@@ -1158,7 +1158,7 @@ export default function ShapeBuilderPage() {
           <div className="px-3.5 py-2.5 bg-[#090a0f]/60 border-b border-[#1e2130] flex items-center justify-between">
             <div className="flex items-center gap-1.5">
               <Layers className="w-3.5 h-3.5 text-indigo-400" />
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+              <span className="text-xs font-semibold text-slate-300">
                 Shape Layers ({layers.length})
               </span>
             </div>
@@ -1187,7 +1187,7 @@ export default function ShapeBuilderPage() {
                   }}
                   className={`group flex items-center justify-between px-2.5 py-2 rounded-lg cursor-pointer border transition ${
                     isSelected
-                      ? 'bg-indigo-600/20 border-indigo-500/60 text-white shadow-sm shadow-indigo-500/10'
+                      ? 'bg-indigo-600/20 border-indigo-500/60 text-white shadow-sm'
                       : 'bg-[#171925]/70 border-transparent hover:bg-[#1e2130] text-slate-300'
                   }`}
                 >
@@ -1264,7 +1264,7 @@ export default function ShapeBuilderPage() {
           {activeLayer && (
             <div className="p-3 bg-[#171925] border-t border-[#1e2130] space-y-3 shrink-0 max-h-[50vh] overflow-y-auto">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase text-slate-300 flex items-center gap-1">
+                <span className="text-[11px] font-semibold text-slate-300 flex items-center gap-1">
                   <Move className="w-3 h-3 text-indigo-400" />
                   Move, Scale & Rotate
                 </span>
@@ -1425,7 +1425,7 @@ export default function ShapeBuilderPage() {
           <div className="p-3 bg-[#11131c] border-t border-[#1e2130]">
             <button
               onClick={handleMergeAndAddToScene}
-              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 via-orange-500 to-indigo-600 hover:from-amber-400 hover:to-indigo-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 transition cursor-pointer"
+              className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg transition cursor-pointer"
             >
               <Combine className="w-4 h-4" />
               <span>Merge & Add to Scene</span>

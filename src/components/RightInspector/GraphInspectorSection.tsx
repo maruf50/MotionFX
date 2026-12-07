@@ -16,7 +16,7 @@ import {
   Palette,
 } from 'lucide-react';
 import { useMotion } from '@/context/MotionContext';
-import { SliderRow } from './ui';
+import { SliderRow, RangeField } from './ui';
 import { GraphType, GraphDataItem } from '@/types/motion';
 import { getInterpolatedValue, hasKeyframeAtTime } from '@/modules/keyframes/evaluator';
 import { ColorPickerWithAlpha } from './ColorPickerWithAlpha';
@@ -113,11 +113,11 @@ export function GraphInspectorSection() {
     <div className="mfx-panel p-2.5 rounded-lg space-y-2.5">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
+        <span className="text-[11px] font-semibold text-zinc-300 flex items-center gap-1.5">
           <BarChart3 className="w-3.5 h-3.5 text-emerald-400" />
           Graph & Chart Presets
         </span>
-        <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono font-bold uppercase border border-emerald-500/30">
+        <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono font-bold border border-emerald-500/30">
           {currentType}
         </span>
       </div>
@@ -229,7 +229,7 @@ export function GraphInspectorSection() {
       {/* TAB 1: PRESET PICKER */}
       {activeTab === 'preset' && (
         <div className="space-y-2 pt-1 border-t border-[#242428]">
-          <label className="text-[10px] text-zinc-400 block font-medium uppercase tracking-wider">
+          <label className="text-[10px] text-zinc-400 block font-medium">
             Graph Type Presets
           </label>
           <div className="grid grid-cols-3 gap-1.5">
@@ -279,7 +279,7 @@ export function GraphInspectorSection() {
       {activeTab === 'data' && (
         <div className="space-y-2 pt-1 border-t border-[#242428]">
           <div className="flex items-center justify-between">
-            <label className="text-[10px] text-zinc-400 font-medium uppercase tracking-wider">
+            <label className="text-[10px] text-zinc-400 font-medium">
               Data Points ({data.length})
             </label>
             <button
@@ -367,10 +367,8 @@ export function GraphInspectorSection() {
             <div className="space-y-1">
               <div className="flex items-center justify-between text-[11px] text-zinc-400">
                 <span>Donut Hole Cutout</span>
-                <span className="font-mono text-zinc-300">{selectedLayer.graphDonutHole ?? 45}%</span>
               </div>
-              <input
-                type="range"
+              <RangeField
                 min="0"
                 max="80"
                 step="5"
@@ -378,7 +376,7 @@ export function GraphInspectorSection() {
                 onChange={(e) =>
                   updateLayer(selectedLayer.id, { graphDonutHole: parseInt(e.target.value, 10) })
                 }
-                className="w-full accent-purple-500 cursor-pointer h-1.5 bg-[#25252e] rounded"
+                unit="%"
               />
             </div>
           )}

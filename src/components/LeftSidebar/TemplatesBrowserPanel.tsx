@@ -59,7 +59,7 @@ export function TemplatesBrowserPanel() {
       <div className="px-3 py-2 bg-[#121214] border-b border-[#242428] flex items-center justify-between">
         <div className="flex items-center gap-1.5">
           <Sparkles className="w-3.5 h-3.5 text-purple-400" />
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+          <span className="text-[11px] font-semibold text-zinc-400">
             Templates Library
           </span>
         </div>
@@ -111,7 +111,7 @@ export function TemplatesBrowserPanel() {
                       e.stopPropagation();
                       loadTemplate(tmpl.id, true);
                     }}
-                    className="px-2 py-0.5 rounded bg-[#202028] hover:bg-purple-900/40 text-[10px] font-medium text-zinc-300 hover:text-purple-200 border border-[#2e2e38] hover:border-purple-500/50 transition cursor-pointer"
+                    className="px-2 py-0.5 rounded bg-[#202028] hover:bg-purple-900/40 text-[10px] font-medium text-zinc-300 hover:text-zinc-100 border border-[#2e2e38] hover:border-purple-500/50 transition cursor-pointer"
                     title={`Open ${tmpl.name} in its own composition without overwriting current scene`}
                   >
                     <span>Open as Comp</span>
@@ -144,7 +144,7 @@ export function TemplatesBrowserPanel() {
                     <button
                       type="button"
                       onClick={() => importTemplateAsGroup(tmpl.id)}
-                      className="text-[9px] font-medium text-purple-400 hover:text-purple-300 flex items-center gap-1 cursor-pointer"
+                      className="text-[9px] font-medium text-purple-400 hover:text-zinc-100 flex items-center gap-1 cursor-pointer"
                     >
                       <Layers className="w-2.5 h-2.5" />
                       <span>Insert All as Group</span>

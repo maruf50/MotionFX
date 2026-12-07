@@ -45,7 +45,7 @@ export function BarInspectorSection() {
     <div className="mfx-panel p-2.5 rounded-lg space-y-3">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
+        <span className="text-[11px] font-semibold text-zinc-300 flex items-center gap-1.5">
           <Percent className="w-3.5 h-3.5 text-purple-400" />
           Fillable Bar & Gauge
         </span>
@@ -77,7 +77,7 @@ export function BarInspectorSection() {
             <button
               type="button"
               onClick={() => addStartAndEndKeyframes(selectedLayer.id, 'barPercentage', 0, 100, 2.0)}
-              className="text-[9px] px-1.5 py-0.5 rounded bg-[#1e1e24] hover:bg-purple-950 text-zinc-300 hover:text-purple-300 border border-[#303038] hover:border-purple-600 transition"
+              className="text-[9px] px-1.5 py-0.5 rounded bg-[#1e1e24] hover:bg-purple-950 text-zinc-300 hover:text-zinc-100 border border-[#303038] hover:border-purple-600 transition"
               title="Add 0% start and 100% end keyframes"
             >
               0%→100%

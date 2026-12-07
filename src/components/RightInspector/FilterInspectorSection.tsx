@@ -368,7 +368,7 @@ export function FilterInspectorSection() {
         <div className="rounded-lg border border-pink-400/30 bg-[#121216] p-2 space-y-2 shadow-xl">
           {GROUPS.map((g) => (
             <div key={g}>
-              <div className="text-[9px] font-bold uppercase tracking-[0.12em] text-zinc-500 mb-1">{g}</div>
+              <div className="text-[9px] font-bold text-zinc-500 mb-1">{g}</div>
               <div className="grid grid-cols-4 gap-1">
                 {AVAILABLE_FILTERS.filter((m) => m.group === g).map((meta) => {
                   const Icon = meta.Icon;

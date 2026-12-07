@@ -55,14 +55,13 @@ export function ParticlesInspectorSection() {
             type="button"
             title={m.label}
             onClick={() => set({ particleMode: m.id, ...m.preset })}
-            className={`flex flex-col items-center gap-0.5 py-1.5 rounded-md border transition cursor-pointer ${
+            className={`flex items-center justify-center py-1.5 px-1 rounded-md border transition cursor-pointer ${
               mode === m.id
-                ? 'bg-pink-400/15 border-pink-400/60 text-white'
+                ? 'bg-white/[0.08] border-zinc-500 text-white'
                 : 'bg-[#121216] border-[#24242c] text-zinc-400 hover:text-white hover:border-[#383844]'
             }`}
           >
-            <span className="text-sm leading-none">{m.emoji}</span>
-            <span className="text-[8.5px] font-medium truncate max-w-full px-0.5">{m.label}</span>
+            <span className="text-[10.5px] font-medium truncate max-w-full">{m.label}</span>
           </button>
         ))}
       </div>

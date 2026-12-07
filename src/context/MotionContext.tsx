@@ -34,13 +34,14 @@ import {
   getBaseTransformAtTime,
   getLayerWorldTransformAtTime,
   isDescendantOf,
+  rebaseLayerTransform,
   setOrUpdateKeyframe,
   removeKeyframeAtIndex,
 } from '@/modules/keyframes/evaluator';
 import { TEMPLATES } from '@/modules/templates';
 import { VideoExporter } from '@/modules/export/videoExporter';
 import { renderSceneAtTime, renderSingleLayerToCanvas } from '@/modules/renderers/engine';
-import { DEFAULT_PATH_POINTS } from '@/modules/renderers/pathFollower';
+import { createShapeLayer } from '@/modules/layers/defaults';
 import { MOTION_PRESETS, applyPresetToLayer } from '@/modules/presets/motionPresets';
 import { STICKER_PRESETS } from '@/modules/assets/stickers';
 import {
@@ -48,8 +49,21 @@ import {
   saveProjectToFile,
   openProjectFromFile,
   exportAnimationJSON,
+  embedVideoAssets,
+  restoreVideoAssets,
 } from '@/modules/storage/projectFileSystem';
-import { preloadPopularFonts } from '@/modules/fonts/googleFonts';
+import { preloadPopularFonts, loadGoogleFont } from '@/modules/fonts/googleFonts';
+import type { BuiltScene } from '@/modules/ai/sceneBuilder';
+import { syncVideoLayers, pauseAllVideos } from '@/modules/renderers/video';
+
+/** What the import flow learned about a video file already stored in the asset store. */
+export interface VideoImportInfo {
+  assetId: string;
+  name: string;
+  duration: number;
+  width: number;
+  height: number;
+}
 
 interface MotionContextType {
   layers: Layer[];
@@ -85,6 +99,7 @@ interface MotionContextType {
   addText: (textEffect?: TextEffect) => void;
   addAudio: (soundEffect?: SoundEffectType) => void;
   addImage: (src: string, name?: string, w?: number, h?: number) => void;
+  addVideo: (video: VideoImportInfo) => void;
   addSticker: (presetId?: string) => void;
   // Layer management & Multi-selection
   selectLayer: (id: string | null, isMulti?: boolean, isRange?: boolean) => void;
@@ -121,6 +136,8 @@ interface MotionContextType {
   toggleScaleInOut: (layerId?: string, durationSec?: number) => void;
   // Parenting & Grouping hierarchy
   setLayerParent: (layerId: string, parentId: string | null) => void;
+  /** Parent every layer in childIds to parentId (one undo step). Returns how many were re-parented. */
+  parentLayersTo: (childIds: string[], parentId: string) => number;
   createGroup: (name?: string, layerIds?: string[]) => string;
   addLayersToGroup: (groupId: string, layerIds?: string[]) => void;
   removeLayersFromGroup: (layerIds?: string[]) => void;
@@ -193,6 +210,7 @@ interface MotionContextType {
   renameComposition: (id: string, name: string) => void;
   // Templates & Scene
   loadTemplate: (templateId: string, openInNewComp?: boolean) => void;
+  loadGeneratedScene: (scene: BuiltScene) => void;
   importTemplateLayer: (
     templateLayer: Layer,
     atTime?: number,
@@ -542,6 +560,37 @@ export function scaleLayerToResolution(
   }
 
   return updated;
+}
+
+/**
+ * Re-parents each child (in order) to `parentId`, or unparents with null. Children keep their
+ * on-screen position and their animation: transform keyframes are re-expressed in the new
+ * parent's space. Layers that would create a cycle are skipped. Returns how many changed.
+ */
+function reparentLayers(
+  prev: Layer[],
+  childIds: string[],
+  parentId: string | null,
+  t: number
+): { next: Layer[]; changed: number } {
+  let next = prev;
+  let changed = 0;
+  for (const childId of childIds) {
+    const child = next.find((l) => l.id === childId);
+    if (!child || (child.parentId ?? null) === parentId) continue;
+    if (parentId && (parentId === childId || isDescendantOf(parentId, childId, next))) continue;
+    const oldParent = child.parentId ? next.find((l) => l.id === child.parentId) : undefined;
+    const newParent = parentId ? next.find((l) => l.id === parentId) : undefined;
+    if (parentId && !newParent) continue;
+    const rebased = rebaseLayerTransform(
+      child,
+      oldParent ? getLayerWorldTransformAtTime(oldParent, next, t) : null,
+      newParent ? getLayerWorldTransformAtTime(newParent, next, t) : null
+    );
+    next = next.map((l) => (l.id === childId ? { ...l, ...rebased, parentId } : l));
+    changed++;
+  }
+  return { next, changed };
 }
 
 export function MotionProvider({ children }: { children: React.ReactNode }) {
@@ -906,6 +955,9 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
+      // Video elements follow the playhead (the exporter drives them itself while recording)
+      if (!exportProgress.isExporting) syncVideoLayers(layers, timeToRender, isPlayingRef.current);
+
       renderSceneAtTime(ctx, canvas.width, canvas.height, layers, timeToRender, duration, {
         canvasBg,
         showGuides,
@@ -944,11 +996,20 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       });
     };
     window.addEventListener('motionfx-font-loaded', handleFontLoaded);
+    // Video frames arrive asynchronously (load / seek): redraw when one is ready
+    window.addEventListener('motionfx-media-frame', handleFontLoaded);
     return () => {
       if (rafId !== null) cancelAnimationFrame(rafId);
       window.removeEventListener('motionfx-font-loaded', handleFontLoaded);
+      window.removeEventListener('motionfx-media-frame', handleFontLoaded);
     };
   }, [drawCurrentFrame]);
+
+  // Pausing must also pause video clips at the playhead
+  useEffect(() => {
+    if (!isPlaying) syncVideoLayers(layersRef.current, currentTimeRef.current, false);
+  }, [isPlaying]);
+  useEffect(() => () => pauseAllVideos(), []);
 
   // Set Current Time with Clamp
   const setCurrentTime = useCallback(
@@ -1121,381 +1182,12 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       const offset = (layers.length % 5) * Math.round(20 * us);
       const color = PALETTE[layers.length % PALETTE.length];
 
-      let baseW = 130;
-      let baseH = 130;
-      let baseBorderW = 3;
-      let baseRadius = 8;
-      let layerName = `${shapeType.charAt(0).toUpperCase() + shapeType.slice(1)} ${layers.length + 1}`;
-
-      if (shapeType === 'line') {
-        baseW = 220;
-        baseH = 24;
-        baseBorderW = 4;
-        baseRadius = 0;
-      } else if (shapeType === 'rect') {
-        baseW = 160;
-        baseH = 120;
-        baseRadius = 24;
-      } else if (shapeType === 'pill') {
-        baseW = 180;
-        baseH = 90;
-      } else if (shapeType === 'bar') {
-        baseW = 340;
-        baseH = 48;
-        baseRadius = 14;
-        baseBorderW = 2;
-        layerName = `Progress Bar ${layers.length + 1}`;
-      } else if (shapeType === 'branching') {
-        baseW = 260;
-        baseH = 160;
-        baseBorderW = 3;
-        layerName = `Branching Tree ${layers.length + 1}`;
-      } else if (shapeType === 'pathFollower') {
-        baseW = 340;
-        baseH = 160;
-        baseBorderW = 2;
-        layerName = `Move Along Path ${layers.length + 1}`;
-      } else if (shapeType === 'array') {
-        baseW = 240;
-        baseH = 190;
-        baseBorderW = 2;
-        layerName = `Array Matrix ${layers.length + 1}`;
-      } else if (shapeType === 'card') {
-        baseW = 260;
-        baseH = 170;
-        baseBorderW = 2;
-        layerName = `Card Stack ${layers.length + 1}`;
-      } else if (shapeType === 'pathDraw') {
-        baseW = 320;
-        baseH = 140;
-        baseBorderW = 3;
-        layerName = `Path Draw ${layers.length + 1}`;
-      } else if (shapeType === 'button') {
-        baseW = 210;
-        baseH = 58;
-        baseBorderW = 1;
-        layerName = `Motion Button ${layers.length + 1}`;
-      } else if (shapeType === 'cursor') {
-        baseW = 160;
-        baseH = 120;
-        baseBorderW = 1;
-        layerName = `Motion Cursor ${layers.length + 1}`;
-      } else if (shapeType === 'graph') {
-        baseW = 380;
-        baseH = 250;
-        baseBorderW = 1;
-        baseRadius = 12;
-        layerName = `Graph & Chart ${layers.length + 1}`;
-      } else if (shapeType === 'particles') {
-        baseW = 420;
-        baseH = 260;
-        baseBorderW = 0;
-        layerName = `Particles ${layers.length + 1}`;
-      } else if (shapeType === 'custom') {
-        baseW = 200;
-        baseH = 160;
-        baseBorderW = 2;
-        layerName = `Custom Pen Shape ${layers.length + 1}`;
-      }
-
-      const newLayer: Layer = {
-        id: uid(`shape_${shapeType}`),
-        name: layerName,
-        type: 'shape',
-        shapeType,
-        visible: true,
-        // Authored at the 800x450 design size; scaleLayerToResolution() below adapts every metric
-        width: baseW,
-        height: baseH,
-        sides: shapeType === 'star' ? 5 : shapeType === 'polygon' ? 6 : undefined,
-        fill:
-          shapeType === 'line' || shapeType === 'graph'
-            ? 'transparent'
-            : shapeType === 'card'
-              ? color
-              : color,
-        stroke:
-          shapeType === 'line'
-            ? color
-            : shapeType === 'bar' || shapeType === 'graph'
-              ? 'transparent'
-              : shapeType === 'branching'
-                ? color
-                : shapeType === 'card'
-                  ? 'rgba(255, 255, 255, 0.25)'
-                  : '#ffffff',
-        borderWidth:
-          shapeType === 'graph'
-            ? 0
-            : shapeType === 'card'
-              ? 2
-              : baseBorderW,
-        borderRadius: baseRadius,
-        borderStyle: 'solid',
-        animateDash: false,
-        easing: 'easeOutCubic',
-        // Bar defaults
-        barPercentage: shapeType === 'bar' ? 75 : undefined,
-        barShape: shapeType === 'bar' ? 'horizontal' : undefined,
-        barTrackColor: shapeType === 'bar' ? 'rgba(255, 255, 255, 0.12)' : undefined,
-        barFillColor: shapeType === 'bar' ? color : undefined,
-        barShowLabel: shapeType === 'bar' ? true : undefined,
-        barLabelColor: shapeType === 'bar' ? '#ffffff' : undefined,
-        barFontSize: shapeType === 'bar' ? 17 : undefined,
-        barThickness: shapeType === 'bar' ? 18 : undefined,
-        // Branching defaults
-        branchCount: shapeType === 'branching' ? 4 : undefined,
-        branchLength: shapeType === 'branching' ? 130 : undefined,
-        branchSpread: shapeType === 'branching' ? 130 : undefined,
-        branchPosition: shapeType === 'branching' ? 0 : undefined,
-        branchTrunkLength: shapeType === 'branching' ? 50 : undefined,
-        branchCurvature: shapeType === 'branching' ? 'curved' : undefined,
-        branchDirection: shapeType === 'branching' ? 'right' : undefined,
-        branchEndShape: shapeType === 'branching' ? 'circle' : undefined,
-        branchEndSize: shapeType === 'branching' ? 8 : undefined,
-        branchAnimated: shapeType === 'branching' ? true : undefined,
-        branchAnimDuration: shapeType === 'branching' ? 2.5 : undefined,
-        branchAnimLoop: shapeType === 'branching' ? 'loop' : undefined,
-        // Path Follower, Path Curve & Pen Custom Shape defaults
-        pathPoints: (shapeType === 'pathFollower' || shapeType === 'pathDraw' || shapeType === 'cursor')
-          ? DEFAULT_PATH_POINTS.map((p) => ({ ...p }))
-          : shapeType === 'custom'
-            ? [
-              { x: -50, y: 35 },
-              { x: 0, y: -45, cp1x: -30, cp1y: -45, cp2x: -15, cp2y: -45 },
-              { x: 50, y: 35, cp1x: 15, cp1y: -45, cp2x: 30, cp2y: 35 },
-            ]
-            : undefined,
-        pathClosed: shapeType === 'custom' ? true : undefined,
-        isPenEditing: shapeType === 'custom' ? true : undefined,
-        followerCount: shapeType === 'pathFollower' ? 5 : undefined,
-        followerType: shapeType === 'pathFollower' ? 'circle' : undefined,
-        followerSize: shapeType === 'pathFollower' ? 24 : undefined,
-        followerColor: shapeType === 'pathFollower' ? color : undefined,
-        followerSpeed: shapeType === 'pathFollower' ? 3.0 : undefined,
-        followerSpacing: shapeType === 'pathFollower' ? 0.14 : undefined,
-        followerFadeStart: shapeType === 'pathFollower' ? 0.75 : undefined,
-        followerFadeIn: shapeType === 'pathFollower' ? true : undefined,
-        followerScaleDown: shapeType === 'pathFollower' ? true : undefined,
-        followerOrientToPath: shapeType === 'pathFollower' ? true : undefined,
-        showPathTrack: shapeType === 'pathFollower' ? true : undefined,
-        pathTrackColor: shapeType === 'pathFollower' ? 'rgba(99, 102, 241, 0.4)' : undefined,
-        pathTrackWidth: shapeType === 'pathFollower' ? 2.5 : undefined,
-        pathTrackDashed: shapeType === 'pathFollower' ? true : undefined,
-        // Array Matrix defaults
-        arrayRows: shapeType === 'array' ? 4 : undefined,
-        arrayCols: shapeType === 'array' ? 5 : undefined,
-        arrayGap: shapeType === 'array' ? 14 : undefined,
-        arrayShape: shapeType === 'array' ? 'circle' : undefined,
-        arrayItemSize: shapeType === 'array' ? 26 : undefined,
-        arrayCustomEmoji: shapeType === 'array' ? '⚡' : undefined,
-        arrayAnimType: shapeType === 'array' ? 'pop' : undefined,
-        arrayAnimDuration: shapeType === 'array' ? 2.5 : undefined,
-        arrayAnimStagger: shapeType === 'array' ? 0.08 : undefined,
-        arrayAnimLoop: shapeType === 'array' ? 'loop' : undefined,
-        arrayRandomColor: shapeType === 'array' ? true : undefined,
-        arrayItemBorderWidth: shapeType === 'array' ? 0 : undefined,
-        arrayItemBorderColor: shapeType === 'array' ? '#ffffff' : undefined,
-        arrayRandomSize: shapeType === 'array' ? false : undefined,
-        arraySizeVariance: shapeType === 'array' ? 0.35 : undefined,
-        arrayRandomRotation: shapeType === 'array' ? false : undefined,
-        arrayItemRotation: shapeType === 'array' ? 0 : undefined,
-        arrayElements: shapeType === 'array' ? [] : undefined,
-        arrayElementSpawnMode: shapeType === 'array' ? 'cycle' : undefined,
-        // Card Stack defaults
-        cardCount: shapeType === 'card' ? 3 : undefined,
-        cardTitle: shapeType === 'card' ? '' : undefined,
-        cardSubtitle: shapeType === 'card' ? '' : undefined,
-        cardBadge: shapeType === 'card' ? '' : undefined,
-        cardShape: shapeType === 'card' ? 'squircle' : undefined,
-        cardAnimType: shapeType === 'card' ? 'stackSpread' : undefined,
-        cardAnimDuration: shapeType === 'card' ? 3.0 : undefined,
-        cardSpread: shapeType === 'card' ? 32 : undefined,
-        cardBorderRadius: shapeType === 'card' ? 22 : undefined,
-        cardBorderWidth: shapeType === 'card' ? 2 : undefined,
-        cardBorderColor: shapeType === 'card' ? 'rgba(255, 255, 255, 0.25)' : undefined,
-        cardBorderStyle: shapeType === 'card' ? 'solid' : undefined,
-        cardColor: shapeType === 'card' ? color : undefined,
-        cardGradientEnd: shapeType === 'card' ? '#181826' : undefined,
-        cardShowContent: shapeType === 'card' ? false : undefined,
-        cardImageMask: shapeType === 'card' ? 'none' : undefined,
-        cardProgress: shapeType === 'card' ? 100 : undefined,
-        // Path Draw defaults
-        pathDrawType: shapeType === 'pathDraw' ? 'wave' : undefined,
-        pathDrawStrokeWidth: shapeType === 'pathDraw' ? 5 : undefined,
-        pathDrawColor: shapeType === 'pathDraw' ? color : undefined,
-        pathDrawDashed: shapeType === 'pathDraw' ? false : undefined,
-        pathDrawArrow: shapeType === 'pathDraw' ? true : undefined,
-        pathDrawAnimated: shapeType === 'pathDraw' ? true : undefined,
-        pathDrawDuration: shapeType === 'pathDraw' ? 2.5 : undefined,
-        pathDrawText: shapeType === 'pathDraw' ? 'CREATIVE MOTION' : undefined,
-        pathDrawTextFontSize: shapeType === 'pathDraw' ? 20 : undefined,
-        pathDrawTextColor: shapeType === 'pathDraw' ? '#ffffff' : undefined,
-        pathDrawTextAnimation: shapeType === 'pathDraw' ? 'reveal' : undefined,
-        // Button defaults
-        btnStyle: shapeType === 'button' ? 'pill' : undefined,
-        btnText: shapeType === 'button' ? 'Get Started' : undefined,
-        btnFontSize: shapeType === 'button' ? 19 : undefined,
-        btnSubtext: shapeType === 'button' ? '' : undefined,
-        btnIcon: shapeType === 'button' ? 'arrow' : undefined,
-        btnIconPosition: shapeType === 'button' ? 'left' : undefined,
-        btnCustomEmoji: shapeType === 'button' ? '🚀' : undefined,
-        btnState: shapeType === 'button' ? 'on' : undefined,
-        btnColor: shapeType === 'button' ? color : undefined,
-        btnOnColor: shapeType === 'button' ? '#10b981' : undefined,
-        btnOffColor: shapeType === 'button' ? '#27272a' : undefined,
-        btnKnobColor: shapeType === 'button' ? '#ffffff' : undefined,
-        btnGradientEnd: shapeType === 'button' ? '#ec4899' : undefined,
-        btnTextColor: shapeType === 'button' ? '#ffffff' : undefined,
-        btnSubtextColor: shapeType === 'button' ? 'rgba(255, 255, 255, 0.65)' : undefined,
-        btnBorderRadius: shapeType === 'button' ? 14 : undefined,
-        btnBorderWidth: shapeType === 'button' ? 1 : undefined,
-        btnBorderColor: shapeType === 'button' ? 'rgba(255, 255, 255, 0.25)' : undefined,
-        btnGlow: shapeType === 'button' ? false : undefined,
-        btnGlowColor: shapeType === 'button' ? color : undefined,
-        btnAnimation: shapeType === 'button' ? 'pulseGlow' : undefined,
-        btnAnimSpeed: shapeType === 'button' ? 1.5 : undefined,
-        // Cursor defaults
-        cursorType: shapeType === 'cursor' ? 'triangle' : undefined,
-        cursorColor: shapeType === 'cursor' ? '#ffffff' : undefined,
-        cursorSize: shapeType === 'cursor' ? 34 : undefined,
-        cursorClickDuration: shapeType === 'cursor' ? 0.35 : undefined,
-        cursorClickScale: shapeType === 'cursor' ? 0.8 : undefined,
-        cursorPathMode: shapeType === 'cursor' ? 'customPath' : undefined,
-        cursorPathDuration: shapeType === 'cursor' ? 2.5 : undefined,
-        cursorClickAnim: shapeType === 'cursor' ? 'ripple' : undefined,
-        cursorClickInterval: shapeType === 'cursor' ? 2.0 : undefined,
-        cursorClickTimes: shapeType === 'cursor' ? '0.8, 1.8, 2.8' : undefined,
-        cursorBlinking: shapeType === 'cursor' ? false : undefined,
-        cursorTrail: shapeType === 'cursor' ? false : undefined,
-        cursorOrientToMotion: shapeType === 'cursor' ? true : undefined,
-        showCursorPath: shapeType === 'cursor' ? true : undefined,
-        cursorPathColor: shapeType === 'cursor' ? 'rgba(168, 85, 247, 0.45)' : undefined,
-        // Graph defaults
-        graphShowCard: shapeType === 'graph' ? false : undefined,
-        graphType: shapeType === 'graph' ? 'column' : undefined,
-        graphData: shapeType === 'graph' ? [
-          { id: '1', label: 'Mon', value: 45, color: '#6366f1', secondaryValue: 20 },
-          { id: '2', label: 'Tue', value: 78, color: '#8b5cf6', secondaryValue: 38 },
-          { id: '3', label: 'Wed', value: 62, color: '#ec4899', secondaryValue: 52 },
-          { id: '4', label: 'Thu', value: 95, color: '#3b82f6', secondaryValue: 68 },
-          { id: '5', label: 'Fri', value: 120, color: '#10b981', secondaryValue: 90 },
-        ] : undefined,
-        graphProgress: shapeType === 'graph' ? 100 : undefined,
-        graphShowLabels: shapeType === 'graph' ? true : undefined,
-        graphShowValues: shapeType === 'graph' ? true : undefined,
-        graphShowGrid: shapeType === 'graph' ? true : undefined,
-        graphShowAxes: shapeType === 'graph' ? true : undefined,
-        graphLineCurvature: shapeType === 'graph' ? 'smooth' : undefined,
-        graphLineWidth: shapeType === 'graph' ? 3 : undefined,
-        graphBarRadius: shapeType === 'graph' ? 6 : undefined,
-        graphDonutHole: shapeType === 'graph' ? 45 : undefined,
-        graphShowDots: shapeType === 'graph' ? true : undefined,
-        graphDotSize: shapeType === 'graph' ? 4.5 : undefined,
-        graphBarSpacing: shapeType === 'graph' ? 10 : undefined,
-        // Particle defaults
-        particleMode: shapeType === 'particles' ? 'confetti' : undefined,
-        particleShape: shapeType === 'particles' ? 'mixed' : undefined,
-        particleCount: shapeType === 'particles' ? 90 : undefined,
-        particleColors: shapeType === 'particles' ? ['#a78bfa', '#f472b6', '#38bdf8', '#fbbf24', '#34d399'] : undefined,
-        particleSize: shapeType === 'particles' ? 9 : undefined,
-        particleSizeVariance: shapeType === 'particles' ? 0.5 : undefined,
-        particleSpeed: shapeType === 'particles' ? 1 : undefined,
-        particleGravity: shapeType === 'particles' ? 1 : undefined,
-        particleSpread: shapeType === 'particles' ? 70 : undefined,
-        particleLifetime: shapeType === 'particles' ? 2.4 : undefined,
-        particleLoop: shapeType === 'particles' ? true : undefined,
-        particleInterval: shapeType === 'particles' ? 2.5 : undefined,
-        particleSpin: shapeType === 'particles' ? true : undefined,
-        particleFade: shapeType === 'particles' ? true : undefined,
-        particleSeed: shapeType === 'particles' ? Math.round(Math.random() * 1000) : undefined,
+      const newLayer: Layer = createShapeLayer(shapeType, {
+        index: layers.length,
+        color,
         x: centerX + offset,
         y: centerY + offset,
-        scaleX: 1,
-        scaleY: 1,
-        rotation: 0,
-        opacity: 1,
-        keyframes: {
-          x: [],
-          y: [],
-          scaleX: [],
-          scaleY: [],
-          rotation: [],
-          opacity: [],
-          ...(shapeType === 'bar'
-            ? {
-              barPercentage: [
-                { time: 0, value: 0 },
-                { time: 2.0, value: 100 },
-              ],
-            }
-            : {}),
-          ...(shapeType === 'branching'
-            ? {
-              branchGrowth: [
-                { time: 0, value: 0 },
-                { time: 2.0, value: 100 },
-              ],
-            }
-            : {}),
-          ...(shapeType === 'pathFollower'
-            ? {
-              followerProgress: [
-                { time: 0, value: 0 },
-                { time: 2.5, value: 100 },
-              ],
-            }
-            : {}),
-          ...(shapeType === 'array'
-            ? {
-              arrayProgress: [
-                { time: 0, value: 0 },
-                { time: 2.0, value: 100 },
-              ],
-            }
-            : {}),
-          ...(shapeType === 'card'
-            ? {
-              cardProgress: [
-                { time: 0, value: 0 },
-                { time: 2.0, value: 100 },
-              ],
-            }
-            : {}),
-          ...(shapeType === 'pathDraw'
-            ? {
-              pathDrawProgress: [
-                { time: 0, value: 0 },
-                { time: 2.0, value: 100 },
-              ],
-            }
-            : {}),
-          ...(shapeType === 'button'
-            ? {
-              buttonProgress: [
-                { time: 0, value: 0 },
-                { time: 1.5, value: 100 },
-              ],
-            }
-            : {}),
-          ...(shapeType === 'cursor'
-            ? {
-              cursorProgress: [
-                { time: 0, value: 0 },
-                { time: 2.5, value: 100 },
-              ],
-            }
-            : {}),
-          ...(shapeType === 'graph'
-            ? {
-              graphProgress: [
-                { time: 0, value: 0 },
-                { time: 2.0, value: 100 },
-              ],
-            }
-            : {}),
-        },
-      };
+      });
 
       const scaled = us === 1 ? newLayer : { ...scaleLayerToResolution(newLayer, us, us), x: newLayer.x, y: newLayer.y };
       setLayers((prev) => [scaled, ...prev]);
@@ -1725,6 +1417,63 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
           rotation: [],
           opacity: [],
         },
+      };
+
+      setLayers((prev) => [newLayer, ...prev]);
+      setSelectedLayerId(newLayer.id);
+      setSelectedLayerIdsState([newLayer.id]);
+    },
+    [pushUndo]
+  );
+
+  const addVideo = useCallback(
+    (video: VideoImportInfo) => {
+      pushUndo(true);
+      const res = canvasResolutionRef.current;
+      const us = Math.sqrt((res.width / 800) * (res.height / 450));
+      const vw = Math.max(1, video.width);
+      const vh = Math.max(1, video.height);
+      // Fit inside 60% of the canvas, keeping the clip's aspect ratio
+      const fit = Math.min((res.width * 0.6) / vw, (res.height * 0.6) / vh);
+      const comp = durationRef.current;
+      let start = currentTimeRef.current;
+      if (start >= comp - 0.1) start = 0;
+      const clipLen = video.duration > 0 ? video.duration : comp;
+
+      const newLayer: Layer = {
+        id: uid('video'),
+        name: video.name,
+        type: 'video',
+        visible: true,
+        videoAssetId: video.assetId,
+        videoName: video.name,
+        videoDuration: video.duration,
+        videoNaturalWidth: vw,
+        videoNaturalHeight: vh,
+        videoTrimStart: 0,
+        videoSpeed: 1,
+        videoLoop: false,
+        videoMuted: false,
+        videoVolume: 100,
+        videoFit: 'cover',
+        width: Math.max(40, Math.round(vw * fit)),
+        height: Math.max(24, Math.round(vh * fit)),
+        fill: '#000000',
+        stroke: '#ffffff',
+        borderWidth: 0,
+        borderRadius: Math.round(12 * us),
+        borderStyle: 'none',
+        animateDash: false,
+        easing: 'easeOutCubic',
+        startTime: start,
+        endTime: Math.min(comp, start + clipLen),
+        x: Math.round(res.width / 2),
+        y: Math.round(res.height / 2),
+        scaleX: 1,
+        scaleY: 1,
+        rotation: 0,
+        opacity: 1,
+        keyframes: { x: [], y: [], scaleX: [], scaleY: [], rotation: [], opacity: [] },
       };
 
       setLayers((prev) => [newLayer, ...prev]);
@@ -1989,6 +1738,9 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         clone.cardItems = clone.cardItems.map((it) =>
           it.sourceLayerId && idMap.has(it.sourceLayerId) ? { ...it, sourceLayerId: idMap.get(it.sourceLayerId)! } : it
         );
+      }
+      if (clone.followerLayerIds) {
+        clone.followerLayerIds = clone.followerLayerIds.map((id) => idMap.get(id) ?? id);
       }
       if (offset && clone.type !== 'audio' && !(clone.parentId && idMap.has(l.parentId || ''))) {
         clone.x = (clone.x ?? 0) + offset;
@@ -2337,75 +2089,18 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
   const setLayerParent = useCallback(
     (layerId: string, parentId: string | null) => {
       pushUndo(true);
-      setLayers((prev) => {
-        const child = prev.find((l) => l.id === layerId);
-        if (!child) return prev;
-        if (parentId && (parentId === layerId || isDescendantOf(parentId, layerId, prev))) {
-          return prev;
-        }
+      setLayers((prev) => reparentLayers(prev, [layerId], parentId, currentTimeRef.current).next);
+    },
+    [pushUndo]
+  );
 
-        const childWorldTr = getLayerWorldTransformAtTime(child, prev, currentTimeRef.current);
-
-        if (!parentId) {
-          // Unparent: local becomes world transform so position remains identical
-          return prev.map((l) => {
-            if (l.id !== layerId) return l;
-            return {
-              ...l,
-              parentId: null,
-              keyframes: {
-                ...l.keyframes,
-                x: [{ time: 0, value: Math.round(childWorldTr.x) }],
-                y: [{ time: 0, value: Math.round(childWorldTr.y) }],
-                scaleX: [{ time: 0, value: Math.round(childWorldTr.scaleX * 100) / 100 }],
-                scaleY: [{ time: 0, value: Math.round(childWorldTr.scaleY * 100) / 100 }],
-                rotation: [{ time: 0, value: Math.round(childWorldTr.rotation) }],
-                opacity: [{ time: 0, value: Math.round(childWorldTr.opacity * 100) / 100 }],
-              },
-            };
-          });
-        }
-
-        const parent = prev.find((l) => l.id === parentId);
-        if (!parent) return prev;
-        const parentWorldTr = getLayerWorldTransformAtTime(parent, prev, currentTimeRef.current);
-
-        // Convert child world to local coords relative to parent
-        const dx = childWorldTr.x - parentWorldTr.x;
-        const dy = childWorldTr.y - parentWorldTr.y;
-        const rad = (-parentWorldTr.rotation * Math.PI) / 180;
-        const cos = Math.cos(rad);
-        const sin = Math.sin(rad);
-
-        const localX = Math.round((dx * cos - dy * sin) / Math.max(0.001, parentWorldTr.scaleX));
-        const localY = Math.round((dx * sin + dy * cos) / Math.max(0.001, parentWorldTr.scaleY));
-        const localScaleX =
-          Math.round((childWorldTr.scaleX / Math.max(0.001, parentWorldTr.scaleX)) * 100) / 100;
-        const localScaleY =
-          Math.round((childWorldTr.scaleY / Math.max(0.001, parentWorldTr.scaleY)) * 100) / 100;
-        const localRotation = Math.round(childWorldTr.rotation - parentWorldTr.rotation);
-        const localOpacity =
-          parentWorldTr.opacity > 0
-            ? Math.round((childWorldTr.opacity / parentWorldTr.opacity) * 100) / 100
-            : 1;
-
-        return prev.map((l) => {
-          if (l.id !== layerId) return l;
-          return {
-            ...l,
-            parentId,
-            keyframes: {
-              ...l.keyframes,
-              x: [{ time: 0, value: localX }],
-              y: [{ time: 0, value: localY }],
-              scaleX: [{ time: 0, value: localScaleX }],
-              scaleY: [{ time: 0, value: localScaleY }],
-              rotation: [{ time: 0, value: localRotation }],
-              opacity: [{ time: 0, value: localOpacity }],
-            },
-          };
-        });
-      });
+  const parentLayersTo = useCallback(
+    (childIds: string[], parentId: string): number => {
+      const { next, changed } = reparentLayers(layersRef.current, childIds, parentId, currentTimeRef.current);
+      if (changed === 0) return 0;
+      pushUndo(true);
+      setLayers(next);
+      return changed;
     },
     [pushUndo]
   );
@@ -3386,6 +3081,57 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     [pausePlay, pushUndo, layers, duration, canvasBg, switchComposition, persistCompositions]
   );
 
+  /** Opens an AI-generated scene (800×450 design layers) as a new composition. One undo step. */
+  const loadGeneratedScene = useCallback(
+    (scene: BuiltScene) => {
+      pausePlay();
+      pushUndo(true);
+
+      const curRes = canvasResolutionRef.current;
+      let newLayers = scene.layers;
+      if (curRes.width !== 800 || curRes.height !== 450) {
+        const baseRes: CanvasResolution = { width: 800, height: 450 };
+        newLayers = newLayers.map((l) =>
+          scaleLayerToResolution(l, curRes.width / 800, curRes.height / 450, baseRes, curRes)
+        );
+      }
+      scene.fonts.forEach((f) => {
+        loadGoogleFont(f).catch(() => undefined);
+      });
+
+      const currentActiveId = activeCompIdRef.current;
+      const updatedComps = compositionsRef.current.map((c) =>
+        c.id === currentActiveId ? { ...c, layers, duration, canvasBg, resolution: curRes } : c
+      );
+      const newComp: Composition = {
+        id: uid('comp_ai'),
+        name: scene.name,
+        layers: newLayers,
+        duration: scene.duration,
+        canvasBg: scene.canvasBg,
+        resolution: curRes,
+        createdAt: Date.now(),
+      };
+
+      const finalComps = [...updatedComps, newComp];
+      setCompositions(finalComps);
+      setActiveCompId(newComp.id);
+      compositionsRef.current = finalComps;
+      activeCompIdRef.current = newComp.id;
+
+      setLayers(newLayers);
+      setDurationState(scene.duration);
+      setCanvasBg(scene.canvasBg);
+      publishTime(0, true);
+      setSelectedLayerId(null);
+      setSelectedLayerIdsState([]);
+      setSelectedKeyframe(null);
+
+      persistCompositions(finalComps, newComp.id);
+    },
+    [pausePlay, pushUndo, layers, duration, canvasBg, persistCompositions, publishTime]
+  );
+
   const importTemplateLayer = useCallback(
     (templateLayer: Layer, atTime?: number, atPos?: { x: number; y: number }) => {
       pushUndo(true);
@@ -3464,6 +3210,9 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
           clone.cardItems = clone.cardItems.map((it) =>
             it.sourceLayerId && idMap.has(it.sourceLayerId) ? { ...it, sourceLayerId: idMap.get(it.sourceLayerId)! } : it
           );
+        }
+        if (clone.followerLayerIds) {
+          clone.followerLayerIds = clone.followerLayerIds.map((id) => idMap.get(id) ?? id);
         }
         if (curRes.width !== 800 || curRes.height !== 450) {
           clone = scaleLayerToResolution(clone, sx, sy, baseRes, curRes);
@@ -3726,6 +3475,15 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
           activeCompositionId: activeCompId,
         });
 
+        // Embed imported videos so the project opens with them anywhere (capped to keep files sane)
+        const skipped = await embedVideoAssets(projectData, [layers, ...compositions.map((c) => c.layers)]);
+        if (skipped.length) {
+          alert(
+            `These videos are too large to embed in the project file and were left out: ${skipped.join(', ')}.\n` +
+              'They stay available in this browser. Keep the original files to re-import them elsewhere.'
+          );
+        }
+
         const result = await saveProjectToFile(projectData, fileHandleRef.current, saveAs);
 
         if (result.aborted) {
@@ -3790,6 +3548,8 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
 
         if (result.success && result.projectData) {
           const data = result.projectData;
+          // Restore embedded videos into this browser's asset store before layers reference them
+          await restoreVideoAssets(data);
           pushUndo(true);
 
           if (result.handle) {
@@ -4103,6 +3863,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         addText,
         addAudio,
         addImage,
+        addVideo,
         addSticker,
         selectLayer,
         selectMultipleLayers,
@@ -4122,6 +3883,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         toggleFadeInOut,
         toggleScaleInOut,
         setLayerParent,
+        parentLayersTo,
         createGroup,
         addLayersToGroup,
         removeLayersFromGroup,
@@ -4166,6 +3928,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         deleteComposition,
         renameComposition,
         loadTemplate,
+        loadGeneratedScene,
         importTemplateLayer,
         importTemplateAsGroup,
         importAllTemplatesAsGroups,

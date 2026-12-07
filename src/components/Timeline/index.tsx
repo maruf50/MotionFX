@@ -28,7 +28,7 @@ const LivePlayhead = React.memo(function LivePlayhead({
       <div
         onMouseDown={onHandleMouseDown}
         title="Drag playhead to scrub timeline in realtime"
-        className="w-4 h-5 -ml-[7px] bg-purple-600 hover:bg-purple-500 rounded-b-sm flex items-center justify-center shadow-lg shadow-purple-950/60 cursor-ew-resize pointer-events-auto hover:scale-110 transition-transform"
+        className="w-4 h-5 -ml-[7px] bg-accent-600 hover:bg-accent-700 rounded-b-sm flex items-center justify-center shadow-lg cursor-ew-resize pointer-events-auto hover:scale-110 transition-transform"
       >
         <div className="w-1 h-2.5 bg-white/95 rounded-full pointer-events-none"></div>
       </div>
@@ -298,7 +298,7 @@ export function Timeline({ height }: TimelineProps) {
           {/* Top Sticky Header: Track Header + TimeRuler */}
           <div className="h-7 shrink-0 flex items-center border-b border-[#242428] bg-[#121214] z-20">
             {/* Left track names spacer alignment with TimeRuler */}
-            <div className="w-64 border-r border-[#242428] bg-[#161619] shrink-0 h-full px-3 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+            <div className="w-64 border-r border-[#242428] bg-[#161619] shrink-0 h-full px-3 flex items-center justify-between text-[10px] font-semibold text-zinc-500">
               <span>Timeline Tracks</span>
               <span className="font-mono text-purple-400">FPS: {exportFps}</span>
             </div>

@@ -18,6 +18,7 @@ import {
   Minus,
   Type,
   Image as ImageIcon,
+  Film,
   Folder,
   FolderOpen,
   FolderPlus,
@@ -45,6 +46,7 @@ import {
   Activity,
   Droplets,
   Volume2,
+  Link2,
 } from 'lucide-react';
 import { useMotion } from '@/context/MotionContext';
 import { Layer, LayerFilterType } from '@/types/motion';
@@ -60,6 +62,7 @@ function getLayerIcon(layer: Layer): React.ReactNode {
   }
   if (layer.type === 'text') return <Type className="w-3.5 h-3.5 text-zinc-300" />;
   if (layer.type === 'image') return <ImageIcon className="w-3.5 h-3.5 text-zinc-300" />;
+  if (layer.type === 'video') return <Film className="w-3.5 h-3.5 text-sky-400" />;
   if (layer.type === 'audio') return <Volume2 className="w-3.5 h-3.5 text-pink-400" />;
   if (layer.shapeType === 'bar') return <Percent className="w-3.5 h-3.5 text-purple-400" />;
   if (layer.shapeType === 'branching') return <GitBranch className="w-3.5 h-3.5 text-purple-400" />;
@@ -134,7 +137,7 @@ const LayerRow = React.memo(function LayerRow({
             isOverThis ? 'border-t-2 border-t-purple-400' : ''
           } ${
             isSelected
-              ? 'bg-violet-500/[0.12] border-violet-400/60 text-white shadow-sm shadow-violet-950/30'
+              ? 'bg-violet-500/[0.12] border-violet-400/60 text-white shadow-sm'
               : isGroup
               ? 'bg-[#1b1b21] border-[#292932] hover:border-zinc-600 text-zinc-200'
               : 'bg-[#18181c] border-[#232329] hover:bg-[#1f1f25] hover:border-[#30303a] text-zinc-300 hover:text-white'
@@ -202,7 +205,7 @@ const LayerRow = React.memo(function LayerRow({
             {/* Active Filter Badge */}
             {layer.filterType && layer.filterType !== 'none' && (
               <span
-                className="text-[9px] px-1 py-0.2 rounded font-mono font-bold uppercase bg-zinc-800 text-zinc-300 border border-zinc-700 shrink-0"
+                className="text-[9px] px-1 py-0.2 rounded font-mono font-bold bg-zinc-800 text-zinc-300 border border-zinc-700 shrink-0"
                 title={`Active Filter: ${layer.filterType}`}
               >
                 {layer.filterType === 'blackAndWhite' ? 'B&W' : layer.filterType}
@@ -233,7 +236,7 @@ const LayerRow = React.memo(function LayerRow({
                   onClick={(e) => e.stopPropagation()}
                   className="absolute right-0 top-6 z-50 w-40 bg-[#16161a] border border-[#2c2c36] rounded-md shadow-2xl p-1 space-y-0.5 text-xs text-zinc-300 select-none animate-in fade-in"
                 >
-                  <div className="px-2 py-1 text-[10px] font-semibold text-zinc-500 uppercase tracking-wider border-b border-[#242428] mb-1">
+                  <div className="px-2 py-1 text-[10px] font-semibold text-zinc-500 border-b border-[#242428] mb-1">
                     Layer Filter FX
                   </div>
                   {[
@@ -339,6 +342,7 @@ export function LayersStackPanel() {
     toggleGroupExpand,
     deleteAllKeyframes,
     importTemplateLayer,
+    parentLayersTo,
   } = useMotion();
 
   const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
@@ -522,7 +526,7 @@ export function LayersStackPanel() {
             </button>
           )}
 
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+          <span className="text-[11px] font-semibold text-zinc-400">
             Scene Layers ({layers.length})
           </span>
         </div>
@@ -541,7 +545,7 @@ export function LayersStackPanel() {
 
             {isAddToGroupOpen && (
               <div className="absolute right-0 top-full mt-1 w-52 bg-[#18181c] border border-[#2b2b32] rounded-xl shadow-2xl py-1.5 z-50 text-xs animate-in fade-in zoom-in-95 duration-100">
-                <div className="px-3 py-1 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider border-b border-[#242428] flex items-center justify-between">
+                <div className="px-3 py-1 text-[10px] font-semibold text-zinc-400 border-b border-[#242428] flex items-center justify-between">
                   <span>Add to Group</span>
                   <span className="font-mono text-purple-300">
                     ({activeSelectedIds.length} sel)
@@ -595,7 +599,7 @@ export function LayersStackPanel() {
             <button
               onClick={() => selectedLayerId && ungroupLayer(selectedLayerId)}
               title="Ungroup Layer"
-              className="p-1 text-zinc-400 hover:text-purple-300 rounded hover:bg-[#222227] text-xs cursor-pointer"
+              className="p-1 text-zinc-400 hover:text-zinc-100 rounded hover:bg-[#222227] text-xs cursor-pointer"
             >
               <FolderMinus className="w-3.5 h-3.5" />
             </button>
@@ -604,7 +608,7 @@ export function LayersStackPanel() {
               onClick={() => handleCreateGroupWithActive()}
               disabled={activeSelectedIds.length === 0}
               title="Group selected layer(s)"
-              className="p-1 text-zinc-400 hover:text-purple-300 disabled:opacity-30 rounded hover:bg-[#222227] text-xs cursor-pointer"
+              className="p-1 text-zinc-400 hover:text-zinc-100 disabled:opacity-30 rounded hover:bg-[#222227] text-xs cursor-pointer"
             >
               <FolderPlus className="w-3.5 h-3.5" />
             </button>
@@ -615,7 +619,7 @@ export function LayersStackPanel() {
             onClick={() => selectedLayerId && deleteAllKeyframes(selectedLayerId)}
             disabled={!selectedLayerId}
             title="Delete all keyframes (reset to static pose)"
-            className="p-1 text-zinc-400 hover:text-purple-300 disabled:opacity-30 rounded hover:bg-[#222227] text-xs cursor-pointer"
+            className="p-1 text-zinc-400 hover:text-zinc-100 disabled:opacity-30 rounded hover:bg-[#222227] text-xs cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
@@ -677,6 +681,21 @@ export function LayersStackPanel() {
           </div>
 
           <div className="flex items-center gap-1">
+            {selectedLayer && selectedLayer.type !== 'audio' && (
+              <button
+                onClick={() =>
+                  parentLayersTo(
+                    selectedLayerIds.filter((id) => id !== selectedLayer.id),
+                    selectedLayer.id
+                  )
+                }
+                className="px-2 py-0.5 rounded bg-accent-600 hover:bg-accent-700 text-white text-[10px] font-semibold flex items-center gap-1 transition cursor-pointer"
+                title={`Make "${selectedLayer.name}" (the last layer you clicked) the parent of the other selected layers`}
+              >
+                <Link2 className="w-3 h-3" />
+                <span>Make parent</span>
+              </button>
+            )}
             <button
               onClick={() => mergeSelectedLayers(selectedLayerIds)}
               className="px-2 py-0.5 rounded bg-purple-600/30 hover:bg-purple-600/40 text-purple-200 border border-purple-500/50 text-[10px] font-semibold flex items-center gap-1 transition cursor-pointer"
@@ -706,7 +725,7 @@ export function LayersStackPanel() {
 
             <button
               onClick={() => removeLayersFromGroup(selectedLayerIds)}
-              className="p-1 rounded text-zinc-400 hover:text-purple-300 transition cursor-pointer"
+              className="p-1 rounded text-zinc-400 hover:text-zinc-100 transition cursor-pointer"
               title="Ungroup selected layers"
             >
               <FolderMinus className="w-3 h-3 text-purple-400" />

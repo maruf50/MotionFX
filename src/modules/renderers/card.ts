@@ -680,7 +680,7 @@ export function renderCardShape(
   const hasItems = Array.isArray(layer.cardItems) && layer.cardItems.length > 0;
   const count = hasItems
     ? layer.cardItems!.length
-    : Math.max(2, Math.min(12, layer.cardCount ?? 3));
+    : Math.max(2, Math.min(60, layer.cardCount ?? 3));
 
   // Compute normalized animation progress 0 -> 1 (driven by keyframes if set, otherwise time cycle)
   const hasKf = (layer.keyframes?.cardProgress?.length ?? 0) > 0;

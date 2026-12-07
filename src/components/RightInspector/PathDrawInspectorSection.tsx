@@ -64,11 +64,11 @@ export function PathDrawInspectorSection() {
     <div className="mfx-panel p-2.5 rounded-lg space-y-3">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
+        <span className="text-[11px] font-semibold text-zinc-300 flex items-center gap-1.5">
           <Route className="w-3.5 h-3.5 text-purple-400" />
           Path Draw & Text Flow
         </span>
-        <span className="text-xs font-mono font-bold px-1.5 py-0.5 rounded bg-purple-950/60 text-purple-300 border border-purple-700/50 uppercase">
+        <span className="text-xs font-mono font-bold px-1.5 py-0.5 rounded bg-purple-950/60 text-purple-300 border border-purple-700/50">
           {pathType}
         </span>
       </div>
@@ -76,7 +76,7 @@ export function PathDrawInspectorSection() {
       {/* Pen Tool to Specify Custom Path */}
       <div className="bg-[#141418] p-2 rounded border border-[#2a2a32] space-y-2">
         <div className="flex items-center justify-between">
-          <span className="text-[10px] text-zinc-300 font-mono uppercase font-semibold flex items-center gap-1.5">
+          <span className="text-[10px] text-zinc-300 font-mono font-semibold flex items-center gap-1.5">
             <PenTool className="w-3.5 h-3.5 text-amber-400" />
             Pen Tool (Specify Path)
           </span>
@@ -107,8 +107,8 @@ export function PathDrawInspectorSection() {
           }}
           className={`w-full py-2 px-2.5 rounded text-xs font-semibold flex items-center justify-center gap-2 border transition cursor-pointer shadow-sm ${
             selectedLayer.isPenEditing
-              ? 'bg-amber-500/25 text-amber-200 border-amber-500/80 shadow-amber-950/40'
-              : 'bg-gradient-to-r from-[#2a1e38] to-[#1e1c2b] text-purple-200 border-purple-500/50 hover:border-purple-400 hover:from-[#352547] hover:to-[#262337]'
+              ? 'bg-amber-500/25 text-amber-200 border-amber-500/80'
+              : 'bg-[#1c1c20] hover:bg-[#242428] text-purple-200 border-purple-500/50 hover:border-purple-400'
           }`}
         >
           <PenTool className="w-4 h-4 text-amber-400" />
@@ -132,7 +132,7 @@ export function PathDrawInspectorSection() {
                 ];
                 updateLayer(selectedLayer.id, { pathPoints: defaultPts, pathDrawType: 'custom' });
               }}
-              className="text-purple-400 hover:text-purple-300 font-mono text-[9px] underline cursor-pointer"
+              className="text-purple-400 hover:text-zinc-100 font-mono text-[9px] underline cursor-pointer"
             >
               Reset Points
             </button>
@@ -208,7 +208,7 @@ export function PathDrawInspectorSection() {
             <button
               type="button"
               onClick={() => addStartAndEndKeyframes(selectedLayer.id, 'pathDrawProgress', 0, 100, duration)}
-              className="text-[9px] px-1.5 py-0.5 rounded bg-[#1e1e24] hover:bg-purple-950 text-zinc-300 hover:text-purple-300 border border-[#303038] hover:border-purple-600 transition"
+              className="text-[9px] px-1.5 py-0.5 rounded bg-[#1e1e24] hover:bg-purple-950 text-zinc-300 hover:text-zinc-100 border border-[#303038] hover:border-purple-600 transition"
               title="Add 0% start and 100% end keyframes"
             >
               0%→100%
@@ -299,7 +299,7 @@ export function PathDrawInspectorSection() {
         {text && (
           <>
             <div>
-              <label className="text-[10px] text-zinc-400 uppercase font-mono block mb-1">
+              <label className="text-[10px] text-zinc-400 font-mono block mb-1">
                 Text Animation Mode
               </label>
               <div className="grid grid-cols-2 gap-1">

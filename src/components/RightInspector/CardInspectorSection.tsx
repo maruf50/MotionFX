@@ -195,11 +195,11 @@ export function CardInspectorSection() {
     <div className="mfx-panel p-2.5 rounded-lg space-y-3">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
+        <span className="text-[11px] font-semibold text-zinc-300 flex items-center gap-1.5">
           <Layers className="w-3.5 h-3.5 text-purple-400" />
           Cards & Motion
         </span>
-        <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-purple-950/70 text-purple-300 border border-purple-700/50 uppercase">
+        <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-purple-950/70 text-purple-300 border border-purple-700/50">
           {cardItems.length > 0 ? `${cardItems.length} LAYERS` : `${count} CARDS`}
         </span>
       </div>
@@ -302,10 +302,10 @@ export function CardInspectorSection() {
               <input
                 type="number"
                 min="2"
-                max="12"
+                max="60"
                 value={count}
                 onChange={(e) =>
-                  updateLayer(selectedLayer.id, { cardCount: Math.max(2, Math.min(12, parseInt(e.target.value, 10) || 3)) })
+                  updateLayer(selectedLayer.id, { cardCount: Math.max(2, Math.min(60, parseInt(e.target.value, 10) || 3)) })
                 }
                 className="w-full bg-[#121214] border border-[#2c2c32] focus:border-purple-500 rounded px-2 py-1 text-xs text-white outline-none font-mono"
               />
@@ -327,7 +327,7 @@ export function CardInspectorSection() {
             {showContent && (
               <div className="space-y-2 pt-1 border-t border-[#242428]/60">
                 <div>
-                  <label className="text-[9px] text-zinc-400 uppercase font-mono block mb-0.5">Title</label>
+                  <label className="text-[9px] text-zinc-400 font-mono block mb-0.5">Title</label>
                   <input
                     type="text"
                     value={title}
@@ -338,7 +338,7 @@ export function CardInspectorSection() {
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-[9px] text-zinc-400 uppercase font-mono block mb-0.5">Subtitle</label>
+                    <label className="text-[9px] text-zinc-400 font-mono block mb-0.5">Subtitle</label>
                     <input
                       type="text"
                       value={subtitle}
@@ -348,7 +348,7 @@ export function CardInspectorSection() {
                     />
                   </div>
                   <div>
-                    <label className="text-[9px] text-zinc-400 uppercase font-mono block mb-0.5">Badge</label>
+                    <label className="text-[9px] text-zinc-400 font-mono block mb-0.5">Badge</label>
                     <input
                       type="text"
                       value={badge}
@@ -369,7 +369,7 @@ export function CardInspectorSection() {
         <div className="space-y-3">
           {/* Card Shape Selector */}
           <div>
-            <label className="text-[10px] text-zinc-400 font-mono uppercase block mb-1.5">
+            <label className="text-[10px] text-zinc-400 font-mono block mb-1.5">
               Card Shape Geometry
             </label>
             <div className="grid grid-cols-2 gap-1.5">
@@ -425,7 +425,7 @@ export function CardInspectorSection() {
 
           {/* Border & Corner Radius */}
           <div className="bg-[#141418] p-2 rounded border border-[#2a2a32] space-y-2">
-            <span className="text-[10px] text-zinc-400 font-mono uppercase block">Border & Corners</span>
+            <span className="text-[10px] text-zinc-400 font-mono block">Border & Corners</span>
 
             <div className="grid grid-cols-2 gap-2">
               <div>
@@ -488,7 +488,7 @@ export function CardInspectorSection() {
 
           {/* Colors */}
           <div className="space-y-2 bg-[#141418] p-2 rounded border border-[#2a2a32]">
-            <span className="text-[10px] text-zinc-400 font-mono uppercase block">Card Colors & Gradient</span>
+            <span className="text-[10px] text-zinc-400 font-mono block">Card Colors & Gradient</span>
             <ColorPickerWithAlpha
               label="Card Color"
               color={cardColor}
@@ -545,7 +545,7 @@ export function CardInspectorSection() {
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="text-[9px] text-purple-400 hover:text-purple-300 underline cursor-pointer mt-0.5"
+                    className="text-[9px] text-purple-400 hover:text-zinc-100 underline cursor-pointer mt-0.5"
                   >
                     Replace Image
                   </button>
@@ -565,7 +565,7 @@ export function CardInspectorSection() {
 
           {/* Mask Options */}
           <div>
-            <label className="text-[10px] text-zinc-400 font-mono uppercase block mb-1.5">
+            <label className="text-[10px] text-zinc-400 font-mono block mb-1.5">
               Default Mask Shape
             </label>
             <div className="grid grid-cols-2 gap-1.5">
@@ -603,13 +603,13 @@ export function CardInspectorSection() {
           <FillCardsFromLayers cardLayer={selectedLayer} />
 
           <div className="flex items-center justify-between">
-            <span className="text-[10px] text-zinc-400 font-mono uppercase">
+            <span className="text-[10px] text-zinc-400 font-mono">
               Individual Card Customization
             </span>
             <button
               type="button"
               onClick={handleAddCard}
-              className="text-[10px] px-2 py-0.5 rounded bg-purple-600 hover:bg-purple-500 text-white transition cursor-pointer flex items-center gap-1 shadow-sm"
+              className="text-[10px] px-2 py-0.5 rounded bg-accent-600 hover:bg-accent-700 text-white transition cursor-pointer flex items-center gap-1 shadow-sm"
             >
               <Plus className="w-3 h-3" />
               Add Layer
@@ -677,7 +677,7 @@ export function CardInspectorSection() {
           {/* Active Card Layer Editor */}
           {cardItems.length > 0 && cardItems[selectedCardIdx] && (
             <div className="bg-[#141418] p-2.5 rounded border border-[#2a2a32] space-y-2">
-              <span className="text-[10px] text-purple-300 font-mono uppercase block font-semibold">
+              <span className="text-[10px] text-purple-300 font-mono block font-semibold">
                 Editing Card #{selectedCardIdx + 1}
               </span>
 
@@ -688,7 +688,7 @@ export function CardInspectorSection() {
               />
 
               <div>
-                <label className="text-[9px] text-zinc-400 uppercase font-mono block mb-0.5">Title</label>
+                <label className="text-[9px] text-zinc-400 font-mono block mb-0.5">Title</label>
                 <input
                   type="text"
                   value={cardItems[selectedCardIdx].title || ''}

@@ -113,7 +113,7 @@ export function ShortcutsModal() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-5">
           {GROUPS.map((g) => (
             <div key={g.title} className="rounded-xl bg-[#18181c] border border-[var(--mfx-border)] p-3">
-              <div className="text-[10px] font-bold uppercase tracking-[0.14em] mb-2" style={{ color: g.color }}>
+              <div className="text-[10px] font-bold mb-2" style={{ color: g.color }}>
                 {g.title}
               </div>
               <div className="space-y-1.5">

@@ -173,7 +173,7 @@ export function GoogleFontPicker({
                       >
                         {font.name}
                       </span>
-                      <span className="text-[9px] text-zinc-500 capitalize tracking-wider flex items-center gap-1">
+                      <span className="text-[9px] text-zinc-500 capitalize flex items-center gap-1">
                         {font.popular && (
                           <span className="text-amber-400 text-[8px] flex items-center gap-0.5">
                             <Sparkles className="w-2.5 h-2.5" /> Popular
@@ -185,7 +185,7 @@ export function GoogleFontPicker({
 
                     <div className="flex items-center gap-2 shrink-0">
                       <span
-                        className="text-base text-zinc-400 group-hover:text-purple-300 transition shrink-0 w-7 text-center select-none font-medium"
+                        className="text-base text-zinc-400 group-hover:text-zinc-100 transition shrink-0 w-7 text-center select-none font-medium"
                         style={{ fontFamily: `"${font.name}", ${getCategoryFallback(font.category)}` }}
                       >
                         Aa

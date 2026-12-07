@@ -102,18 +102,10 @@ export function Header() {
     <header className="h-12 bg-[#141417] border-b border-[#242428] px-3.5 flex items-center justify-between shrink-0 z-30 select-none">
       {/* Brand & Studio Title */}
       <div className="flex items-center gap-3">
-        <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#241344] via-[#150a2b] to-[#090414] border-[1.5px] border-purple-500/80 flex items-center justify-center shadow-md shadow-purple-950/70 group hover:border-purple-400 transition cursor-default">
-          <span className="font-mono font-black text-xs tracking-tighter text-purple-300 drop-shadow-[0_0_8px_rgba(168,85,247,0.9)] select-none">
-            Fx
-          </span>
-        </div>
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="font-extrabold text-xs tracking-tight text-white uppercase font-sans">
-              Motion<span className="text-purple-400 font-black">FX</span>
-            </span>
-          </div>
-        </div>
+        <span className="flex items-center gap-1.5 text-[13px] font-semibold text-zinc-100 cursor-default">
+          <span className="w-2 h-2 rounded-[2px] bg-accent-500" aria-hidden />
+          MotionFX
+        </span>
 
         <div className="h-4 w-[1px] bg-[#242428] mx-1.5 hidden md:block"></div>
 
@@ -129,14 +121,14 @@ export function Header() {
             className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#1c1c20] hover:bg-[#25252b] border border-[#2c2c34] text-xs text-white transition cursor-pointer"
             title="File Menu (Save, Save As, Open / Import, Export JSON)"
           >
-            <FileJson className="w-3.5 h-3.5 text-purple-400" />
+            <FileJson className="w-3.5 h-3.5 text-zinc-500" />
             <span className="font-semibold">File</span>
             <ChevronDown className="w-3 h-3 text-zinc-400" />
           </button>
 
           {isFileMenuOpen && (
             <div className="absolute top-full left-0 mt-1 w-64 bg-[#18181c] border border-[#2f2f38] rounded-lg shadow-2xl z-50 p-1.5 space-y-1 select-none">
-              <div className="px-2 py-1 text-[10px] font-mono text-zinc-400 uppercase border-b border-[#242428] flex items-center justify-between">
+              <div className="px-2 py-1 text-[10px] font-mono text-zinc-400 border-b border-[#242428] flex items-center justify-between">
                 <span>File System (JSON)</span>
                 {lastSavedTimestamp && (
                   <span className="text-[9px] text-emerald-400 font-semibold">Saved</span>
@@ -205,7 +197,7 @@ export function Header() {
                 className="w-full text-left px-2 py-1.5 rounded hover:bg-[#22222a] text-zinc-200 hover:text-white text-xs flex items-center justify-between transition cursor-pointer"
               >
                 <span className="flex items-center gap-2">
-                  <Download className="w-3.5 h-3.5 text-purple-400" />
+                  <Download className="w-3.5 h-3.5 text-zinc-500" />
                   <span>Export Animation JSON</span>
                 </span>
                 <span className="text-[10px] font-mono text-zinc-500">.json</span>
@@ -239,14 +231,14 @@ export function Header() {
             className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#1c1c20] hover:bg-[#25252b] border border-[#2c2c34] text-xs text-white transition cursor-pointer"
             title="Switch or manage compositions (preserves your work)"
           >
-            <Layers className="w-3.5 h-3.5 text-purple-400" />
+            <Layers className="w-3.5 h-3.5 text-zinc-500" />
             <span className="font-semibold max-w-[130px] truncate">{activeCompositionName}</span>
             <ChevronDown className="w-3 h-3 text-zinc-400" />
           </button>
 
           {isCompMenuOpen && (
             <div className="absolute top-full left-0 mt-1 w-64 bg-[#18181c] border border-[#2f2f38] rounded-lg shadow-2xl z-50 p-1.5 space-y-1">
-              <div className="flex items-center justify-between px-2 py-1 text-[10px] font-mono text-zinc-400 uppercase border-b border-[#242428]">
+              <div className="flex items-center justify-between px-2 py-1 text-[10px] font-mono text-zinc-400 border-b border-[#242428]">
                 <span>Compositions ({compositions.length})</span>
                 <button
                   type="button"
@@ -254,7 +246,7 @@ export function Header() {
                     createBlankComposition();
                     setIsCompMenuOpen(false);
                   }}
-                  className="text-purple-400 hover:text-purple-300 font-semibold flex items-center gap-0.5 cursor-pointer"
+                  className="text-purple-400 hover:text-zinc-100 font-semibold flex items-center gap-0.5 cursor-pointer"
                 >
                   <Plus className="w-3 h-3" />
                   <span>New Blank</span>
@@ -279,7 +271,7 @@ export function Header() {
                     >
                       <div className="min-w-0 pr-2">
                         <div className="flex items-center gap-1.5">
-                          {isActive && <Check className="w-3 h-3 text-purple-400 shrink-0" />}
+                          {isActive && <Check className="w-3 h-3 text-zinc-500 shrink-0" />}
                           <span className="font-semibold truncate">{comp.name}</span>
                         </div>
                         <span className="text-[10px] text-zinc-500 font-mono block">
@@ -315,7 +307,7 @@ export function Header() {
           className="text-xs px-2 py-1 rounded bg-[#1c1c20] hover:bg-[#25252b] text-zinc-300 hover:text-white border border-[#28282e] hover:border-purple-500/40 transition flex items-center gap-1 cursor-pointer"
           title="Create a fresh blank composition without overwriting"
         >
-          <Plus className="w-3 h-3 text-purple-400" />
+          <Plus className="w-3 h-3 text-zinc-500" />
           <span>New Blank</span>
         </button>
 
@@ -330,14 +322,14 @@ export function Header() {
             className="text-xs px-2.5 py-1 rounded bg-[#1c1c20] hover:bg-[#25252b] text-zinc-300 hover:text-white border border-[#28282e] hover:border-purple-500/40 transition flex items-center gap-1.5 cursor-pointer"
             title="Load animation templates as separate compositions"
           >
-            <Sparkles className="w-3.5 h-3.5 text-purple-400" />
+            <Sparkles className="w-3.5 h-3.5 text-zinc-500" />
             <span>Templates</span>
             <ChevronDown className="w-3 h-3 text-zinc-400" />
           </button>
 
           {isTmplMenuOpen && (
             <div className="absolute top-full left-0 mt-1 w-64 max-h-96 overflow-y-auto bg-[#18181c] border border-[#2f2f38] rounded-lg shadow-2xl z-50 p-1.5 space-y-1">
-              <div className="px-2 py-1 text-[10px] font-mono text-zinc-400 uppercase border-b border-[#242428] flex items-center justify-between sticky top-0 bg-[#18181c] z-10">
+              <div className="px-2 py-1 text-[10px] font-mono text-zinc-400 border-b border-[#242428] flex items-center justify-between sticky top-0 bg-[#18181c] z-10">
                 <span>Motion Templates ({TEMPLATES.length})</span>
                 <span className="text-[9px] text-purple-400">Open in Comp</span>
               </div>
@@ -361,7 +353,7 @@ export function Header() {
                       )}
                     </div>
                   </div>
-                  <span className="text-[9px] font-mono text-zinc-500 shrink-0 group-hover:text-purple-300">{tmpl.duration}s</span>
+                  <span className="text-[9px] font-mono text-zinc-500 shrink-0 group-hover:text-zinc-300">{tmpl.duration}s</span>
                 </button>
               ))}
             </div>
@@ -373,12 +365,12 @@ export function Header() {
           onClick={toggleSnapping}
           className={`text-xs px-2.5 py-1 rounded border transition flex items-center gap-1.5 cursor-pointer ${
             isSnappingEnabled
-              ? 'bg-purple-600/30 text-purple-200 border-purple-500/60 font-semibold shadow-sm'
+              ? 'bg-white/[0.08] text-zinc-100 border-[#3a3a42]'
               : 'bg-[#161619] text-zinc-400 border-[#28282e] hover:text-zinc-200'
           }`}
           title={isSnappingEnabled ? 'Snapping is ON (Canvas center & layer alignment) — Click to toggle (S)' : 'Snapping is OFF — Click to toggle (S)'}
         >
-          <Magnet className={`w-3.5 h-3.5 ${isSnappingEnabled ? 'text-purple-300' : 'text-zinc-500'}`} />
+          <Magnet className={`w-3.5 h-3.5 ${isSnappingEnabled ? 'text-accent-400' : 'text-zinc-500'}`} />
           <span>Snap</span>
         </button>
       </div>
@@ -413,10 +405,10 @@ export function Header() {
         </div>
         <button
           onClick={() => setIsResolutionModalOpen(true)}
-          className="flex items-center gap-1.5 px-2 py-0.5 rounded hover:bg-[#1c1c20] text-xs font-mono text-zinc-300 hover:text-purple-300 border border-transparent hover:border-[#2f2f36] transition cursor-pointer"
+          className="flex items-center gap-1.5 px-2 py-0.5 rounded hover:bg-[#1c1c20] text-xs font-mono text-zinc-300 hover:text-zinc-100 border border-transparent hover:border-[#2f2f36] transition cursor-pointer"
           title="Change Canvas Resolution (Presets & Custom Dimensions)"
         >
-          <Maximize2 className="w-3 h-3 text-purple-400" />
+          <Maximize2 className="w-3 h-3 text-zinc-500" />
           <span>
             {canvasResolution.width} × {canvasResolution.height}
           </span>
@@ -439,18 +431,18 @@ export function Header() {
       <div className="flex items-center gap-2">
         {fileStatusMessage && (
           <div
-            className={`px-2 py-0.5 rounded text-[11px] font-medium border flex items-center gap-1.5 shadow-md animate-in fade-in transition ${
+            className={`px-2 py-0.5 rounded text-[11px] font-medium border flex items-center gap-1.5 ${
               fileStatusMessage.type === 'success'
                 ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40'
                 : fileStatusMessage.type === 'error'
                 ? 'bg-red-950/80 text-red-300 border-red-500/40'
-                : 'bg-indigo-950/80 text-indigo-300 border-indigo-500/40'
+                : 'bg-zinc-900 text-zinc-300 border-zinc-700'
             }`}
           >
             {fileStatusMessage.type === 'success' ? (
               <Check className="w-3 h-3 text-emerald-400" />
             ) : (
-              <FileJson className="w-3 h-3 text-purple-400" />
+              <FileJson className="w-3 h-3 text-zinc-500" />
             )}
             <span className="max-w-[200px] truncate">{fileStatusMessage.text}</span>
           </div>
@@ -495,14 +487,14 @@ export function Header() {
         {/* Video Framerate / Export Settings Configuration Trigger */}
         <button
           onClick={() => setIsExportSettingsOpen(true)}
-          className={`px-2.5 py-1 rounded text-xs font-mono font-bold transition flex items-center gap-1.5 cursor-pointer border ${
+          className={`px-2.5 py-1 rounded text-xs font-mono font-medium transition flex items-center gap-1.5 cursor-pointer border ${
             exportFps >= 120
               ? 'bg-amber-500/15 text-amber-300 border-amber-500/40 hover:bg-amber-500/25'
-              : 'bg-[#18181c] text-purple-300 border-purple-500/30 hover:bg-[#202026]'
+              : 'bg-[#18181c] text-zinc-300 border-[#2c2c34] hover:bg-[#202026]'
           }`}
           title="Video Render Framerate & Encoding Settings"
         >
-          <SlidersHorizontal className="w-3 h-3 text-purple-400" />
+          <SlidersHorizontal className="w-3 h-3 text-zinc-500" />
           <span>{exportFps} FPS</span>
         </button>
 
@@ -510,15 +502,15 @@ export function Header() {
         <button
           onClick={() => startExport(exportFps)}
           disabled={exportProgress.isExporting || layers.length === 0}
-          className={`px-3 py-1.5 rounded text-xs font-semibold flex items-center gap-1.5 shadow-sm transition ${
+          className={`px-3 py-1.5 rounded text-xs font-semibold flex items-center gap-1.5 transition ${
             exportProgress.isExporting || layers.length === 0
               ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed border border-zinc-700'
-              : 'bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white cursor-pointer shadow-purple-900/30'
+              : 'bg-accent-600 hover:bg-accent-700 text-white cursor-pointer'
           }`}
           title={layers.length === 0 ? 'Add elements to export video' : 'Export Video WebM / MP4'}
         >
           <Film className="w-3.5 h-3.5" />
-          <span>{exportProgress.isExporting ? 'Exporting...' : 'Export'}</span>
+          <span>{exportProgress.isExporting ? 'Exporting…' : 'Export'}</span>
         </button>
       </div>
     </header>

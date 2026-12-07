@@ -91,7 +91,7 @@ export type BarShape = 'horizontal' | 'vertical' | 'radial' | 'pill';
 export type BranchCurvature = 'curved' | 'straight' | 'stepped';
 export type BranchDirection = 'right' | 'left' | 'up' | 'down' | 'radial';
 export type BranchEndShape = 'circle' | 'dot' | 'arrow' | 'square' | 'none';
-export type FollowerType = 'circle' | 'star' | 'rect' | 'arrow' | 'emoji' | 'sparkle' | 'image';
+export type FollowerType = 'circle' | 'star' | 'rect' | 'arrow' | 'emoji' | 'sparkle' | 'image' | 'layer';
 
 // Array Matrix types
 export type ArrayItemShape =
@@ -395,7 +395,9 @@ export type SoundEffectType =
 
 export type AudioLayerType = 'sfx' | 'music' | 'custom';
 
-export type LayerType = 'shape' | 'text' | 'image' | 'group' | 'audio';
+export type LayerType = 'shape' | 'text' | 'image' | 'group' | 'audio' | 'video';
+
+export type VideoFit = 'cover' | 'contain' | 'fill';
 
 export interface Layer {
   id: string;
@@ -460,6 +462,18 @@ export interface Layer {
   audioCustomUrl?: string;
   audioCustomName?: string;
   audioDuration?: number;
+  // Video clip (the file itself lives in IndexedDB, see modules/assets/videoStore)
+  videoAssetId?: string;
+  videoName?: string;
+  videoDuration?: number; // source clip length in seconds
+  videoNaturalWidth?: number;
+  videoNaturalHeight?: number;
+  videoTrimStart?: number; // seconds into the source where the layer starts playing
+  videoSpeed?: number; // playback rate 0.25 to 4 (default 1)
+  videoLoop?: boolean; // loop the clip if the layer is longer than the source
+  videoMuted?: boolean;
+  videoVolume?: number; // 0 to 100 (default 100)
+  videoFit?: VideoFit; // how the frame fills the layer box (default 'cover')
   // Image / PNG / Sticker specific
   imageSrc?: string | null;
   isSticker?: boolean;
@@ -499,6 +513,15 @@ export interface Layer {
   followerType?: FollowerType;
   followerEmoji?: string;
   followerImageSrc?: string | null;
+  /** followerType 'layer': scene layers drawn as the moving items, cycled in order (item 1 = first id, …) */
+  followerLayerIds?: string[];
+  /** 'size' scales each layer so its longest side equals followerSize; 'original' keeps its own size */
+  followerLayerFit?: 'size' | 'original';
+  /** extra rotation (degrees) applied to layer items, to fix layers that face the wrong way */
+  followerLayerRotation?: number;
+  /** mirror layer items horizontally / vertically */
+  followerLayerFlipX?: boolean;
+  followerLayerFlipY?: boolean;
   followerSize?: number;
   followerColor?: string;
   followerSpeed?: number; // seconds per cycle
@@ -825,5 +848,9 @@ export interface MotionFXProjectFile {
     app: string;
     totalLayers: number;
     totalKeyframes: number;
+  };
+  /** Embedded media so a saved project opens with its videos on any machine */
+  assets?: {
+    videos?: Record<string, { name: string; type: string; dataUrl: string }>;
   };
 }

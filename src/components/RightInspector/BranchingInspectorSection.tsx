@@ -16,6 +16,7 @@ import { useMotion } from '@/context/MotionContext';
 import { BranchCurvature, BranchDirection, BranchEndShape } from '@/types/motion';
 import { getInterpolatedValue } from '@/modules/keyframes/evaluator';
 import { ColorPickerWithAlpha } from './ColorPickerWithAlpha';
+import { RangeField } from './ui';
 
 export function BranchingInspectorSection() {
   const {
@@ -88,7 +89,7 @@ export function BranchingInspectorSection() {
     <div className="mfx-panel p-2.5 rounded-lg space-y-3">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
+        <span className="text-[11px] font-semibold text-zinc-300 flex items-center gap-1.5">
           <GitBranch className="w-3.5 h-3.5 text-purple-400" />
           Branching Motion
         </span>
@@ -154,7 +155,7 @@ export function BranchingInspectorSection() {
                 updateLayer(selectedLayer.id, { branchAnimated: false });
                 addStartAndEndKeyframes(selectedLayer.id, 'branchGrowth', 0, 100, animDuration);
               }}
-              className="text-[9px] px-1.5 py-0.5 rounded bg-[#1e1e24] hover:bg-purple-950 text-zinc-300 hover:text-purple-300 border border-[#303038] hover:border-purple-600 transition"
+              className="text-[9px] px-1.5 py-0.5 rounded bg-[#1e1e24] hover:bg-purple-950 text-zinc-300 hover:text-zinc-100 border border-[#303038] hover:border-purple-600 transition"
               title="Add 0% start and 100% end keyframes"
             >
               0%→100%
@@ -262,10 +263,8 @@ export function BranchingInspectorSection() {
             <div>
               <div className="flex justify-between text-[10px] text-zinc-400 mb-1">
                 <span>Loop Cycle Duration</span>
-                <span className="font-mono text-purple-300">{animDuration}s</span>
               </div>
-              <input
-                type="range"
+              <RangeField
                 min="0.5"
                 max="8.0"
                 step="0.1"
@@ -275,7 +274,7 @@ export function BranchingInspectorSection() {
                     branchAnimDuration: parseFloat(e.target.value),
                   })
                 }
-                className="w-full accent-purple-500 cursor-pointer"
+                unit="s"
               />
             </div>
 
@@ -341,10 +340,8 @@ export function BranchingInspectorSection() {
       <div>
         <div className="flex justify-between text-[11px] text-zinc-400 mb-1">
           <span>Amount of Branches</span>
-          <span className="font-mono text-purple-300">{branchCount}</span>
         </div>
-        <input
-          type="range"
+        <RangeField
           min="1"
           max="16"
           step="1"
@@ -354,7 +351,6 @@ export function BranchingInspectorSection() {
               branchCount: parseInt(e.target.value, 10),
             })
           }
-          className="w-full accent-purple-500 cursor-pointer"
         />
       </div>
 
@@ -362,10 +358,8 @@ export function BranchingInspectorSection() {
       <div>
         <div className="flex justify-between text-[11px] text-zinc-400 mb-1">
           <span>Branch Length</span>
-          <span className="font-mono text-purple-300">{branchLength}px</span>
         </div>
-        <input
-          type="range"
+        <RangeField
           min="20"
           max="400"
           step="5"
@@ -375,7 +369,7 @@ export function BranchingInspectorSection() {
               branchLength: parseInt(e.target.value, 10),
             })
           }
-          className="w-full accent-purple-500 cursor-pointer"
+          unit="px"
         />
       </div>
 
@@ -383,10 +377,8 @@ export function BranchingInspectorSection() {
       <div>
         <div className="flex justify-between text-[11px] text-zinc-400 mb-1">
           <span>Branch Position (Offset)</span>
-          <span className="font-mono text-purple-300">{branchPosition}px</span>
         </div>
-        <input
-          type="range"
+        <RangeField
           min="-100"
           max="100"
           step="5"
@@ -396,7 +388,7 @@ export function BranchingInspectorSection() {
               branchPosition: parseInt(e.target.value, 10),
             })
           }
-          className="w-full accent-purple-500 cursor-pointer"
+          unit="px"
         />
       </div>
 
@@ -404,10 +396,8 @@ export function BranchingInspectorSection() {
       <div>
         <div className="flex justify-between text-[11px] text-zinc-400 mb-1">
           <span>Branch Spread / Width</span>
-          <span className="font-mono text-purple-300">{branchSpread}px</span>
         </div>
-        <input
-          type="range"
+        <RangeField
           min="20"
           max="320"
           step="5"
@@ -417,7 +407,7 @@ export function BranchingInspectorSection() {
               branchSpread: parseInt(e.target.value, 10),
             })
           }
-          className="w-full accent-purple-500 cursor-pointer"
+          unit="px"
         />
       </div>
 
@@ -425,10 +415,8 @@ export function BranchingInspectorSection() {
       <div>
         <div className="flex justify-between text-[11px] text-zinc-400 mb-1">
           <span>Root Trunk Length</span>
-          <span className="font-mono text-white">{trunkLength}px</span>
         </div>
-        <input
-          type="range"
+        <RangeField
           min="10"
           max="200"
           step="5"
@@ -438,7 +426,7 @@ export function BranchingInspectorSection() {
               branchTrunkLength: parseInt(e.target.value, 10),
             })
           }
-          className="w-full accent-purple-500 cursor-pointer"
+          unit="px"
         />
       </div>
 
@@ -494,7 +482,7 @@ export function BranchingInspectorSection() {
               key={d}
               type="button"
               onClick={() => updateLayer(selectedLayer.id, { branchDirection: d })}
-              className={`py-1 rounded border text-[9px] uppercase font-mono transition text-center ${
+              className={`py-1 rounded border text-[9px] font-mono transition text-center ${
                 direction === d
                   ? 'bg-purple-600/20 border-purple-500 text-purple-200 font-semibold'
                   : 'bg-[#121214] border-[#2c2c32] text-zinc-400 hover:text-zinc-200'
@@ -532,10 +520,8 @@ export function BranchingInspectorSection() {
         <div>
           <div className="flex justify-between text-[11px] text-zinc-400 mb-1">
             <span>Tip Node Size</span>
-            <span className="font-mono text-white">{endSize}px</span>
           </div>
-          <input
-            type="range"
+          <RangeField
             min="4"
             max="24"
             step="1"
@@ -545,7 +531,7 @@ export function BranchingInspectorSection() {
                 branchEndSize: parseInt(e.target.value, 10),
               })
             }
-            className="w-full accent-purple-500 cursor-pointer"
+            unit="px"
           />
         </div>
       )}

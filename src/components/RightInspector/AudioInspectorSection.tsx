@@ -23,6 +23,7 @@ import {
   getWaveformPreview,
 } from '@/modules/audio/audioEngine';
 import { SoundEffectType } from '@/types/motion';
+import { RangeField } from './ui';
 
 export function AudioInspectorSection() {
   const { selectedLayer, updateLayer, currentTime } = useMotion();
@@ -142,7 +143,7 @@ export function AudioInspectorSection() {
           <span className="text-xs font-semibold text-zinc-200">Audio & Sound FX</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-pink-950/40 text-pink-300 border border-pink-500/30">
+          <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-pink-950/40 text-pink-300 border border-pink-500/30">
             {isCustom ? 'Custom File' : currentSfx.toUpperCase()}
           </span>
 
@@ -190,8 +191,8 @@ export function AudioInspectorSection() {
                 style={{ height: `${h}px` }}
                 className={`flex-1 rounded-full transition-all duration-150 ${
                   isPlayingPreview
-                    ? 'bg-gradient-to-t from-pink-600 to-pink-300 shadow-sm shadow-pink-500/50'
-                    : 'bg-gradient-to-t from-pink-900/60 to-pink-500/40'
+                    ? 'bg-pink-600 shadow-sm'
+                    : 'bg-pink-900'
                 }`}
               />
             );
@@ -201,7 +202,7 @@ export function AudioInspectorSection() {
 
       {/* Sound Effects Catalog Grid */}
       <div>
-        <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 mb-1.5 flex items-center justify-between">
+        <div className="text-[10px] font-semibold text-zinc-400 mb-1.5 flex items-center justify-between">
           <span>Sound Effects Presets</span>
           <span className="text-[9px] text-zinc-500 font-normal">Click to assign & audition</span>
         </div>
@@ -216,7 +217,7 @@ export function AudioInspectorSection() {
                 onClick={() => handleSelectSfx(meta)}
                 className={`p-2 rounded text-left transition flex items-start gap-2 border cursor-pointer ${
                   isSelected
-                    ? 'bg-pink-950/50 border-pink-500/60 text-white shadow-sm shadow-pink-950/40'
+                    ? 'bg-pink-950/50 border-pink-500/60 text-white shadow-sm'
                     : 'bg-[#14151b] hover:bg-[#1c1d26] border-[#252733] text-zinc-300'
                 }`}
               >
@@ -293,14 +294,13 @@ export function AudioInspectorSection() {
               <span className="font-mono text-white text-xs">{isMuted ? 'MUTED' : `${volume}%`}</span>
             </div>
           </div>
-          <input
-            type="range"
+          <input type="range"
             min={0}
             max={100}
             value={isMuted ? 0 : volume}
             disabled={isMuted}
             onChange={(e) => updateLayer(selectedLayer.id, { audioVolume: Number(e.target.value) })}
-            className="w-full h-1.5 bg-[#121214] rounded-lg appearance-none cursor-pointer accent-pink-500"
+            className="mfx-range w-full"
           />
         </div>
 
@@ -323,14 +323,12 @@ export function AudioInspectorSection() {
               <span className="font-mono text-white text-xs">{pitch.toFixed(2)}x</span>
             </div>
           </div>
-          <input
-            type="range"
+          <RangeField
             min={0.5}
             max={2.0}
             step={0.05}
             value={pitch}
             onChange={(e) => updateLayer(selectedLayer.id, { audioPitch: Number(e.target.value) })}
-            className="w-full h-1.5 bg-[#121214] rounded-lg appearance-none cursor-pointer accent-pink-500"
           />
         </div>
       </div>

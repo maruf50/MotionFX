@@ -1,20 +1,22 @@
 import type { Metadata } from 'next';
-import { Geist, Geist_Mono } from 'next/font/google';
+import { IBM_Plex_Sans, IBM_Plex_Mono } from 'next/font/google';
 import './globals.css';
 
-const geistSans = Geist({
-  variable: '--font-geist-sans',
+const uiSans = IBM_Plex_Sans({
+  variable: '--font-ui',
   subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
 });
 
-const geistMono = Geist_Mono({
-  variable: '--font-geist-mono',
+const uiMono = IBM_Plex_Mono({
+  variable: '--font-code',
   subsets: ['latin'],
+  weight: ['400', '500', '600'],
 });
 
 export const metadata: Metadata = {
   title: 'MotionFX Studio — Motion Graphics Creator',
-  description: 'Create trendy motion graphics, shapes with round/dotted borders, kinetic text, PNG stickers, keyframe animations, and export videos in Next.js.',
+  description: 'A browser-based motion graphics editor: shapes, kinetic text, keyframes, video clips and WebM export.',
 };
 
 export default function RootLayout({
@@ -23,8 +25,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full dark antialiased`}>
-      <body className="h-screen w-screen overflow-hidden flex flex-col bg-[#090a0f] text-slate-100">
+    <html lang="en" className={`${uiSans.variable} ${uiMono.variable} h-full dark antialiased`}>
+      <body className="h-screen w-screen overflow-hidden flex flex-col bg-[#0e0e10] text-zinc-100">
         {children}
       </body>
     </html>

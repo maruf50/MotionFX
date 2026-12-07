@@ -83,6 +83,7 @@ interface TrackRowActions {
 const TrackRow = React.memo(function TrackRow({
   layer,
   isSel,
+  isFlash,
   isExpanded,
   duration,
   currentTime,
@@ -91,6 +92,8 @@ const TrackRow = React.memo(function TrackRow({
 }: {
   layer: Layer;
   isSel: boolean;
+  /** briefly pulses the row after it was selected elsewhere (canvas, layers panel) */
+  isFlash: boolean;
   isExpanded: boolean;
   duration: number;
   currentTime: number;
@@ -117,7 +120,11 @@ const TrackRow = React.memo(function TrackRow({
     });
 
     return (
-      <div key={layer.id} className="flex flex-col border-b border-[#242428]/80">
+      <div
+        key={layer.id}
+        data-track-id={layer.id}
+        className={`flex flex-col border-b border-[#242428]/80 ${isFlash ? 'mfx-track-flash' : ''}`}
+      >
         {/* 1. Master Layer Row (h-9) */}
         <div className="flex h-9 group">
           {/* Left Track Names List */}
@@ -149,6 +156,8 @@ const TrackRow = React.memo(function TrackRow({
                   backgroundColor:
                     layer.type === 'audio'
                       ? '#ec4899'
+                      : layer.type === 'video'
+                      ? '#38bdf8'
                       : layer.fill && layer.fill !== 'transparent'
                       ? layer.fill
                       : '#a855f7',
@@ -169,13 +178,15 @@ const TrackRow = React.memo(function TrackRow({
                   {activePropTracks.length}
                 </span>
               )}
-              <span className="text-[10px] font-mono text-zinc-500 uppercase">
+              <span className="text-[10px] font-mono text-zinc-500">
                 {layer.type === 'text'
                   ? 'text'
                   : layer.type === 'audio'
                   ? `SFX • ${layer.soundEffect || 'audio'}`
                   : layer.type === 'shape'
                   ? layer.shapeType || 'shape'
+                  : layer.type === 'video'
+                  ? 'video'
                   : 'image'}
               </span>
             </div>
@@ -202,10 +213,10 @@ const TrackRow = React.memo(function TrackRow({
               className={`layer-bar absolute top-1.5 bottom-1.5 rounded-sm flex items-center select-none group/bar transition-colors z-10 cursor-grab active:cursor-grabbing ${
                 layer.type === 'audio'
                   ? isSel
-                    ? 'bg-pink-600/90 hover:bg-pink-600 border border-pink-300 text-white shadow-md shadow-pink-950/60'
+                    ? 'bg-pink-600/90 hover:bg-pink-600 border border-pink-300 text-white shadow-md'
                     : 'bg-[#2b172a]/90 hover:bg-[#381c37] border border-pink-500/40 text-pink-200'
                   : isSel
-                  ? 'bg-purple-600/80 hover:bg-purple-600 border border-purple-400 text-white shadow-md shadow-purple-950/60'
+                  ? 'bg-accent-900/80 hover:bg-accent-900 border border-accent-500 text-white'
                   : 'bg-[#252632]/90 hover:bg-[#2e303f] border border-[#3c3e52]/80 text-zinc-300'
               }`}
               style={{
@@ -412,6 +423,7 @@ export function TimelineTracks() {
   const {
     layers,
     selectedLayerId,
+    selectedLayerIds,
     selectLayer,
     updateLayer,
     selectedKeyframe,
@@ -445,6 +457,32 @@ export function TimelineTracks() {
         return next;
       });
     }
+  }, [selectedLayerId]);
+
+  // Bring the selected layer into view in the timeline and flash it, so it can be found
+  // without scrolling when it was picked on the canvas or in the layers panel.
+  const [flashId, setFlashId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!selectedLayerId) return;
+    let flashTimer = 0;
+    const raf = requestAnimationFrame(() => {
+      const box = containerRef.current;
+      const row = box?.querySelector<HTMLElement>(`[data-track-id="${CSS.escape(selectedLayerId)}"]`);
+      if (!box || !row) return;
+      const top = row.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+      const masterRowH = 36;
+      const visible = top >= box.scrollTop && top + masterRowH <= box.scrollTop + box.clientHeight;
+      if (!visible) {
+        const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        box.scrollTo({ top: Math.max(0, top - 8), behavior: reduce ? 'auto' : 'smooth' });
+      }
+      setFlashId(selectedLayerId);
+      flashTimer = window.setTimeout(() => setFlashId(null), 900);
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(flashTimer);
+    };
   }, [selectedLayerId]);
 
   const toggleExpandLayer = (id: string, e: React.MouseEvent) => {
@@ -874,7 +912,8 @@ export function TimelineTracks() {
             <TrackRow
               key={layer.id}
               layer={layer}
-              isSel={layer.id === selectedLayerId}
+              isSel={layer.id === selectedLayerId || selectedLayerIds.includes(layer.id)}
+              isFlash={layer.id === flashId}
               isExpanded={isExpanded}
               duration={duration}
               currentTime={isExpanded ? currentTime : 0}

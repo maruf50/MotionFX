@@ -3,6 +3,7 @@ import { Layer } from '@/types/motion';
 import { renderSceneAtTime } from '../renderers/engine';
 import { loadGoogleFont } from '../fonts/googleFonts';
 import { getAudioContext, playSoundEffect, playCustomAudio } from '../audio/audioEngine';
+import { syncVideoLayers, pauseAllVideos, prepareVideosForExport, connectVideoAudio } from '../renderers/video';
 
 export interface ExporterOptions {
   canvas: HTMLCanvasElement;
@@ -18,9 +19,12 @@ export interface ExporterOptions {
 export class VideoExporter {
   private isCancelled = false;
   private recorder: MediaRecorder | null = null;
+  /** stops video playback and detaches video sound from the recording */
+  private releaseVideo: () => void = () => {};
 
   public cancel() {
     this.isCancelled = true;
+    this.releaseVideo();
     if (this.recorder && this.recorder.state !== 'inactive') {
       try {
         this.recorder.stop();
@@ -47,6 +51,9 @@ export class VideoExporter {
       if (typeof document !== 'undefined' && 'fonts' in document) {
         await (document as any).fonts.ready;
       }
+      // Load video clips and park them on their first frame before recording starts
+      await prepareVideosForExport(layers, 0);
+      if (this.isCancelled) return;
       // 1. Detect supported MIME type
       let mimeType = 'video/webm;codecs=vp9';
       if (!MediaRecorder.isTypeSupported(mimeType)) {
@@ -66,14 +73,23 @@ export class VideoExporter {
 
       // Connect Web Audio if audio layers exist
       const audioLayers = layers.filter((l) => l.type === 'audio' && l.visible && !l.audioMuted);
+      const hasVideoSound = layers.some((l) => l.type === 'video' && l.visible && !l.videoMuted);
       let mediaStreamDest: MediaStreamAudioDestinationNode | null = null;
-      if (audioLayers.length > 0 && typeof window !== 'undefined') {
+      if ((audioLayers.length > 0 || hasVideoSound) && typeof window !== 'undefined') {
         try {
           const audioCtx = getAudioContext();
           mediaStreamDest = audioCtx.createMediaStreamDestination();
           const audioTracks = mediaStreamDest.stream.getAudioTracks();
           if (audioTracks.length > 0) {
             stream.addTrack(audioTracks[0]);
+          }
+          if (hasVideoSound) {
+            const detach = connectVideoAudio(layers, mediaStreamDest);
+            this.releaseVideo = () => {
+              pauseAllVideos();
+              detach();
+              this.releaseVideo = () => {};
+            };
           }
         } catch (e) {
           console.warn('Audio track stream addition error:', e);
@@ -104,6 +120,8 @@ export class VideoExporter {
       };
 
       this.recorder.onstop = () => {
+        this.releaseVideo();
+        pauseAllVideos();
         if (this.isCancelled) return;
         const blobType = this.recorder?.mimeType || 'video/webm';
         const ext = blobType.includes('mp4') ? 'mp4' : 'webm';
@@ -171,6 +189,9 @@ export class VideoExporter {
           });
         }
 
+        // Video clips play in real time alongside the recorder (drift is corrected each frame)
+        syncVideoLayers(layers, frameTime, true);
+
         // Render deterministic frame at exact timestamp frameTime
         renderSceneAtTime(ctx, canvas.width, canvas.height, layers, frameTime, duration, {
           canvasBg,
@@ -211,6 +232,7 @@ export class VideoExporter {
           }
 
           onProgress(100, duration, duration, fps);
+          pauseAllVideos();
 
           // Allow recorder buffer to flush trailing frames
           setTimeout(() => {
@@ -224,6 +246,8 @@ export class VideoExporter {
       // Kick off deterministic frame encoding
       renderNextFrame();
     } catch (err: unknown) {
+      this.releaseVideo();
+      pauseAllVideos();
       onError(err instanceof Error ? err : new Error(String(err)));
     }
   }

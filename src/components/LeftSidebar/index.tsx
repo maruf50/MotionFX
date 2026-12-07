@@ -1,13 +1,14 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Sparkles, Layers, LayoutTemplate, PanelLeftClose, PanelLeftOpen, Keyboard } from 'lucide-react';
+import { Shapes, Layers, LayoutTemplate, PanelLeftClose, PanelLeftOpen, Keyboard, Wand } from 'lucide-react';
 import { useMotion } from '@/context/MotionContext';
 import { AddElementsPanel } from './AddElementsPanel';
 import { LayersStackPanel } from './LayersStackPanel';
 import { TemplatesBrowserPanel } from './TemplatesBrowserPanel';
+import { AIGeneratePanel } from './AIGeneratePanel';
 
-type SidebarTab = 'elements' | 'layers' | 'templates';
+type SidebarTab = 'elements' | 'layers' | 'templates' | 'ai';
 
 interface LeftSidebarProps {
   width?: number;
@@ -15,10 +16,11 @@ interface LeftSidebarProps {
   onToggleCollapse?: () => void;
 }
 
-const RAIL_ITEMS: { id: SidebarTab; label: string; icon: typeof Sparkles; color: string; hint: string }[] = [
-  { id: 'elements', label: 'Create', icon: Sparkles, color: '#a78bfa', hint: 'Add shapes, text, motion elements & media' },
-  { id: 'layers', label: 'Layers', icon: Layers, color: '#38bdf8', hint: 'Manage, group & reorder scene layers' },
-  { id: 'templates', label: 'Library', icon: LayoutTemplate, color: '#34d399', hint: 'Browse templates & drag layers into the scene' },
+const RAIL_ITEMS: { id: SidebarTab; label: string; title: string; icon: typeof Shapes; hint: string }[] = [
+  { id: 'elements', label: 'Create', title: 'Create', icon: Shapes, hint: 'Add shapes, text, motion elements and media' },
+  { id: 'layers', label: 'Layers', title: 'Layers', icon: Layers, hint: 'Manage, group and reorder layers' },
+  { id: 'templates', label: 'Library', title: 'Template library', icon: LayoutTemplate, hint: 'Browse templates and drag layers into the scene' },
+  { id: 'ai', label: 'AI', title: 'Generate with AI', icon: Wand, hint: 'Generate a scene from a prompt with Claude, ChatGPT, Gemini or DeepSeek' },
 ];
 
 export function LeftSidebar({ width, collapsed = false, onToggleCollapse }: LeftSidebarProps) {
@@ -49,19 +51,17 @@ export function LeftSidebar({ width, collapsed = false, onToggleCollapse }: Left
               onClick={() => selectTab(item.id)}
               title={item.hint}
               className={`relative w-11 py-1.5 rounded-lg flex flex-col items-center gap-0.5 transition cursor-pointer ${
-                isActive ? 'text-white' : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.04]'
+                isActive ? 'text-white bg-white/[0.07]' : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.04]'
               }`}
-              style={isActive ? { background: `${item.color}1a` } : undefined}
             >
               {isActive && (
-                <span className="absolute -left-[4px] top-1.5 bottom-1.5 w-[3px] rounded-r" style={{ background: item.color }} />
+                <span className="absolute -left-[4px] top-1.5 bottom-1.5 w-[2px] rounded-r bg-accent-500" />
               )}
-              <Icon className="w-4 h-4" style={{ color: isActive ? item.color : undefined }} />
-              <span className="text-[9px] font-medium tracking-wide">{item.label}</span>
+              <Icon className="w-4 h-4" />
+              <span className="text-[9px] font-medium">{item.label}</span>
               {item.id === 'layers' && layers.length > 0 && (
                 <span
-                  className="absolute top-0.5 right-0.5 text-[8px] font-mono min-w-[14px] h-[14px] px-0.5 rounded-full flex items-center justify-center"
-                  style={{ background: `${item.color}33`, color: item.color }}
+                  className="absolute top-0.5 right-0.5 text-[8px] font-mono min-w-[14px] h-[14px] px-0.5 rounded-full flex items-center justify-center bg-zinc-800 text-zinc-300"
                 >
                   {layers.length}
                 </span>
@@ -94,10 +94,7 @@ export function LeftSidebar({ width, collapsed = false, onToggleCollapse }: Left
       {!collapsed && (
         <div className="flex-1 min-w-0 flex flex-col">
           <div className="h-10 px-3 flex items-center justify-between border-b border-[var(--mfx-border)] shrink-0">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-300 flex items-center gap-2">
-              <span className="w-1.5 h-1.5 rounded-full" style={{ background: active.color }} />
-              {active.id === 'elements' ? 'Create Elements' : active.id === 'layers' ? 'Scene Layers' : 'Template Library'}
-            </span>
+            <span className="text-[12px] font-semibold text-zinc-200">{active.title}</span>
           </div>
 
           {activeTab === 'elements' && (
@@ -110,6 +107,12 @@ export function LeftSidebar({ width, collapsed = false, onToggleCollapse }: Left
           {activeTab === 'layers' && (
             <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
               <LayersStackPanel />
+            </div>
+          )}
+
+          {activeTab === 'ai' && (
+            <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+              <AIGeneratePanel />
             </div>
           )}
 

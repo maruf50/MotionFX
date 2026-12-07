@@ -73,10 +73,9 @@ export function QuickAnimateSection({ layerIds }: { layerIds?: string[] }) {
               setLast(p.label);
             }}
             title={`Apply "${p.label}" (${(duration ?? p.defaultDuration).toFixed(1)}s)`}
-            className="group flex flex-col items-center gap-0.5 py-2 rounded-lg bg-[#121216] border border-[#24242c] hover:border-[var(--accent)] hover:bg-[#17171d] transition cursor-pointer"
+            className="group flex items-center justify-center py-1.5 rounded-md bg-[#121216] border border-[#24242c] hover:border-zinc-500 hover:bg-[#1a1a1f] transition cursor-pointer"
           >
-            <span className="text-base leading-none group-hover:scale-125 transition-transform">{p.emoji}</span>
-            <span className="text-[10px] font-medium text-zinc-300 group-hover:text-white">{p.label}</span>
+            <span className="text-[10.5px] font-medium text-zinc-300 group-hover:text-white">{p.label}</span>
           </button>
         ))}
       </div>

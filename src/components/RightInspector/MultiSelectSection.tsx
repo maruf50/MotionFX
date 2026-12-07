@@ -11,6 +11,7 @@ import {
   Layers,
   Check,
   Blend,
+  Link2,
 } from 'lucide-react';
 import { useMotion } from '@/context/MotionContext';
 
@@ -18,7 +19,9 @@ export function MultiSelectSection() {
   const {
     layers,
     selectedLayerIds,
+    selectedLayerId,
     selectLayer,
+    parentLayersTo,
     clearSelectedLayers,
     createGroup,
     addLayersToGroup,
@@ -30,6 +33,7 @@ export function MultiSelectSection() {
   const [selectedTargetGroupId, setSelectedTargetGroupId] = useState<string>('');
   const [newGroupName, setNewGroupName] = useState<string>('');
   const [isNamingGroup, setIsNamingGroup] = useState<boolean>(false);
+  const [parentNote, setParentNote] = useState<string>('');
 
   const selectedLayers = layers.filter((l) => selectedLayerIds.includes(l.id));
   const existingGroups = layers.filter(
@@ -51,10 +55,27 @@ export function MultiSelectSection() {
 
   const hasGroupedMember = selectedLayers.some((l) => !!l.parentId);
 
+  // The most recently clicked layer becomes the parent; everything else in the selection follows it.
+  const parentLayer = layers.find((l) => l.id === selectedLayerId && selectedLayerIds.includes(l.id));
+  const childIds = selectedLayerIds.filter((id) => id !== parentLayer?.id);
+  const canParent = !!parentLayer && parentLayer.type !== 'audio' && childIds.length > 0;
+
+  const handleMakeParent = () => {
+    if (!parentLayer) return;
+    const changed = parentLayersTo(childIds, parentLayer.id);
+    const skipped = childIds.length - changed;
+    setParentNote(
+      changed === 0
+        ? `Nothing changed: these layers already follow "${parentLayer.name}", or it is one of their children.`
+        : `${changed} ${changed === 1 ? 'layer now follows' : 'layers now follow'} "${parentLayer.name}".` +
+            (skipped > 0 ? ` ${skipped} skipped (already linked, or would create a loop).` : '')
+    );
+  };
+
   return (
     <div className="space-y-3">
       {/* Selection Summary Card */}
-      <div className="bg-[#1a1a1e] p-3 rounded border border-purple-500/40 shadow-lg shadow-purple-950/20">
+      <div className="bg-[#1a1a1e] p-3 rounded border border-purple-500/40 shadow-lg">
         <div className="flex items-center justify-between mb-2.5">
           <div className="flex items-center gap-2">
             <div className="w-6 h-6 rounded bg-purple-600/20 text-purple-300 flex items-center justify-center">
@@ -86,6 +107,9 @@ export function MultiSelectSection() {
               className="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-[#121214] border border-[#2c2c32] text-[11px] text-zinc-200"
             >
               <span className="truncate max-w-[110px] font-medium">{layer.name}</span>
+              {layer.id === parentLayer?.id && (
+                <span className="text-[9px] px-1 rounded bg-accent-950 text-accent-300 border border-accent-800">last picked</span>
+              )}
               <button
                 type="button"
                 onClick={() => selectLayer(layer.id, true)}
@@ -97,6 +121,36 @@ export function MultiSelectSection() {
             </div>
           ))}
         </div>
+      </div>
+
+      {/* Parenting */}
+      <div className="mfx-panel p-3 rounded-lg space-y-2">
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+          <Link2 className="w-3.5 h-3.5 text-zinc-400" />
+          <span>Parent</span>
+        </div>
+        <p className="text-[11px] leading-snug text-zinc-400">
+          The other {childIds.length === 1 ? 'layer' : `${childIds.length} layers`} will follow the parent&apos;s position, scale,
+          rotation and opacity. They stay where they are and keep their own animation.
+        </p>
+        <button
+          type="button"
+          onClick={handleMakeParent}
+          disabled={!canParent}
+          className="w-full py-1.5 px-3 rounded bg-accent-600 hover:bg-accent-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-medium flex items-center justify-center gap-1.5 transition cursor-pointer"
+          title={parentLayer ? `Make "${parentLayer.name}" the parent of the other selected layers` : 'Click a layer last to choose the parent'}
+        >
+          <Link2 className="w-3.5 h-3.5" />
+          <span className="truncate">Make parent{parentLayer ? `: ${parentLayer.name}` : ''}</span>
+        </button>
+        {parentLayer?.type === 'audio' && (
+          <p className="text-[10.5px] text-amber-300">Sound layers can&apos;t be a parent. Click a visual layer last.</p>
+        )}
+        {parentNote && (
+          <p className="text-[10.5px] text-zinc-400" role="status">
+            {parentNote}
+          </p>
+        )}
       </div>
 
       {/* Grouping Options Card */}
@@ -135,7 +189,7 @@ export function MultiSelectSection() {
                 type="button"
                 onClick={handleAddToExistingGroup}
                 disabled={!selectedTargetGroupId}
-                className="px-3 py-1.5 bg-purple-600 hover:bg-purple-500 disabled:opacity-30 disabled:hover:bg-purple-600 text-white rounded text-xs font-medium transition cursor-pointer flex items-center gap-1 shrink-0"
+                className="px-3 py-1.5 bg-accent-600 hover:bg-accent-700 disabled:opacity-30 disabled:hover:bg-purple-600 text-white rounded text-xs font-medium transition cursor-pointer flex items-center gap-1 shrink-0"
               >
                 <Check className="w-3 h-3" />
                 <span>Add</span>
@@ -164,7 +218,7 @@ export function MultiSelectSection() {
               <button
                 type="button"
                 onClick={handleCreateNewGroup}
-                className="px-3 py-1.5 bg-purple-600 hover:bg-purple-500 text-white rounded text-xs font-medium transition cursor-pointer"
+                className="px-3 py-1.5 bg-accent-600 hover:bg-accent-700 text-white rounded text-xs font-medium transition cursor-pointer"
               >
                 Create
               </button>

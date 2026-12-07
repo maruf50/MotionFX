@@ -1,5 +1,48 @@
 import { Layer, CanvasResolution, Composition, MotionFXProjectFile } from '@/types/motion';
 import { countTotalKeyframes } from '../keyframes/evaluator';
+import { getVideoAsset, saveVideoAsset, blobToDataUrl, dataUrlToBlob } from '../assets/videoStore';
+
+/** Total embedded video budget per project file (base64 adds ~33% on top). */
+const MAX_EMBEDDED_VIDEO_BYTES = 150 * 1024 * 1024;
+
+/**
+ * Copies the video files referenced by `layerSets` into `project.assets.videos`.
+ * Returns the names of videos that did not fit in the size budget.
+ */
+export async function embedVideoAssets(project: MotionFXProjectFile, layerSets: Layer[][]): Promise<string[]> {
+  const ids = new Set<string>();
+  layerSets.forEach((set) => set.forEach((l) => l.type === 'video' && l.videoAssetId && ids.add(l.videoAssetId)));
+  if (!ids.size) return [];
+  const videos: Record<string, { name: string; type: string; dataUrl: string }> = {};
+  const skipped: string[] = [];
+  let total = 0;
+  for (const id of ids) {
+    const rec = await getVideoAsset(id);
+    if (!rec) continue;
+    if (total + rec.size > MAX_EMBEDDED_VIDEO_BYTES) {
+      skipped.push(rec.name);
+      continue;
+    }
+    total += rec.size;
+    videos[id] = { name: rec.name, type: rec.type, dataUrl: await blobToDataUrl(rec.blob) };
+  }
+  if (Object.keys(videos).length) project.assets = { ...(project.assets || {}), videos };
+  return skipped;
+}
+
+/** Puts embedded videos back into this browser's asset store (keeping their ids). */
+export async function restoreVideoAssets(project: MotionFXProjectFile): Promise<void> {
+  const videos = project.assets?.videos;
+  if (!videos) return;
+  for (const [id, v] of Object.entries(videos)) {
+    if (!v?.dataUrl || (await getVideoAsset(id))) continue;
+    try {
+      await saveVideoAsset(await dataUrlToBlob(v.dataUrl), v.name || 'Video', id);
+    } catch (err) {
+      console.warn('Could not restore embedded video', v.name, err);
+    }
+  }
+}
 
 export interface BuildProjectParams {
   projectName: string;
@@ -153,6 +196,9 @@ export function parseProjectJSON(jsonString: string): { isValid: boolean; data?:
         totalKeyframes: sanitizedLayers.reduce((acc, l) => acc + countTotalKeyframes(l), 0),
       },
     };
+    if (raw && typeof raw === 'object' && raw.assets && typeof raw.assets === 'object') {
+      projectData.assets = raw.assets;
+    }
 
     return { isValid: true, data: projectData };
   } catch (err: any) {

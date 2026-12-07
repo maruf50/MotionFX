@@ -134,7 +134,7 @@ export function FillCardsFromLayers({ cardLayer }: { cardLayer: Layer }) {
                   {order >= 0 ? (
                     <span className="text-[9px] font-mono px-1 rounded bg-sky-400 text-[#0b0b0e] font-bold">{order + 1}</span>
                   ) : (
-                    <span className="text-[9px] text-zinc-600 uppercase">{l.type === 'shape' ? l.shapeType : l.type}</span>
+                    <span className="text-[9px] text-zinc-600">{l.type === 'shape' ? l.shapeType : l.type}</span>
                   )}
                 </button>
               );

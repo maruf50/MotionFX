@@ -33,6 +33,7 @@ import {
 import { getInterpolatedValue } from '@/modules/keyframes/evaluator';
 import { GOOGLE_FONTS_CATALOG, loadGoogleFont } from '@/modules/fonts/googleFonts';
 import { ColorPickerWithAlpha } from './ColorPickerWithAlpha';
+import { RangeField } from './ui';
 
 export function ButtonInspectorSection() {
   const {
@@ -163,7 +164,7 @@ export function ButtonInspectorSection() {
     <div className="mfx-panel p-2.5 rounded-lg space-y-3">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
+        <span className="text-[11px] font-semibold text-zinc-300 flex items-center gap-1.5">
           <Sparkles className="w-3.5 h-3.5 text-purple-400" />
           Interactive Motion Button
         </span>
@@ -179,7 +180,7 @@ export function ButtonInspectorSection() {
           >
             {state.toUpperCase()}
           </button>
-          <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-purple-950/70 text-purple-300 border border-purple-700/50 uppercase">
+          <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-purple-950/70 text-purple-300 border border-purple-700/50">
             {btnStyle}
           </span>
         </div>
@@ -219,7 +220,7 @@ export function ButtonInspectorSection() {
           {/* Button Size (Integer fields) */}
           <div className="bg-[#141418] p-2 rounded border border-[#2a2a32] space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] text-zinc-400 font-mono uppercase">Button Dimensions</span>
+              <span className="text-[10px] text-zinc-400 font-mono">Button Dimensions</span>
               <div className="flex gap-1">
                 {sizePresets.map((sp) => (
                   <button
@@ -236,7 +237,7 @@ export function ButtonInspectorSection() {
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="text-[10px] text-zinc-400 font-mono uppercase block mb-1">
+                <label className="text-[10px] text-zinc-400 font-mono block mb-1">
                   Width
                 </label>
                 <div className="relative flex items-center">
@@ -260,7 +261,7 @@ export function ButtonInspectorSection() {
               </div>
 
               <div>
-                <label className="text-[10px] text-zinc-400 font-mono uppercase block mb-1">
+                <label className="text-[10px] text-zinc-400 font-mono block mb-1">
                   Height
                 </label>
                 <div className="relative flex items-center">
@@ -287,7 +288,7 @@ export function ButtonInspectorSection() {
 
           {/* Button Style Matrix */}
           <div>
-            <label className="text-[10px] text-zinc-400 font-mono uppercase block mb-1.5">
+            <label className="text-[10px] text-zinc-400 font-mono block mb-1.5">
               Button Shape & Style
             </label>
             <div className="grid grid-cols-3 gap-1">
@@ -299,7 +300,7 @@ export function ButtonInspectorSection() {
                   onClick={() => updateLayer(selectedLayer.id, { btnStyle: s.id })}
                   className={`py-1 px-1.5 rounded text-[10px] font-medium border text-center transition cursor-pointer flex flex-col items-center justify-center min-h-[38px] ${
                     btnStyle === s.id
-                      ? 'bg-purple-600/30 text-purple-200 border-purple-500/70 shadow-sm shadow-purple-950/40'
+                      ? 'bg-purple-600/30 text-purple-200 border-purple-500/70 shadow-sm'
                       : 'bg-[#121214] text-zinc-400 border-[#2c2c32] hover:bg-[#202026] hover:text-zinc-200'
                   }`}
                 >
@@ -312,7 +313,7 @@ export function ButtonInspectorSection() {
           {/* Button Typography, Size, Fonts & Hide Options */}
           <div className="bg-[#141418] p-2 rounded border border-[#2a2a32] space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] text-zinc-300 font-mono uppercase font-semibold flex items-center gap-1.5">
+              <span className="text-[10px] text-zinc-300 font-mono font-semibold flex items-center gap-1.5">
                 <Type className="w-3.5 h-3.5 text-blue-400" />
                 Button Typography & Label
               </span>
@@ -336,7 +337,7 @@ export function ButtonInspectorSection() {
                 {/* Labels Inputs */}
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-[9px] text-zinc-400 uppercase font-mono block mb-1">
+                    <label className="text-[9px] text-zinc-400 font-mono block mb-1">
                       Button Text
                     </label>
                     <input
@@ -347,7 +348,7 @@ export function ButtonInspectorSection() {
                     />
                   </div>
                   <div>
-                    <label className="text-[9px] text-zinc-400 uppercase font-mono block mb-1">
+                    <label className="text-[9px] text-zinc-400 font-mono block mb-1">
                       Subtext / Badge
                     </label>
                     <input
@@ -431,7 +432,7 @@ export function ButtonInspectorSection() {
                         onChange={(e) => updateLayer(selectedLayer.id, { btnTextColor: e.target.value })}
                         className="w-6 h-6 rounded border border-[#3a3a44] bg-transparent cursor-pointer"
                       />
-                      <span className="text-[10px] font-mono text-zinc-300 uppercase">{textColor}</span>
+                      <span className="text-[10px] font-mono text-zinc-300">{textColor}</span>
                     </div>
                   </div>
 
@@ -460,7 +461,7 @@ export function ButtonInspectorSection() {
           {btnStyle !== 'toggle' && (
             <div className="bg-[#141418] p-2 rounded border border-[#2a2a32] space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] text-zinc-400 font-mono uppercase">Button Icon</span>
+                <span className="text-[10px] text-zinc-400 font-mono">Button Icon</span>
                 {/* Placement pills */}
                 <div className="flex gap-1">
                   {iconPositions.map((pos) => (
@@ -502,7 +503,7 @@ export function ButtonInspectorSection() {
               {/* Custom Emoji Input */}
               {icon === 'customEmoji' && (
                 <div className="pt-1 border-t border-[#232328] flex items-center gap-2">
-                  <label className="text-[10px] text-zinc-400 font-mono uppercase">Custom Emoji:</label>
+                  <label className="text-[10px] text-zinc-400 font-mono">Custom Emoji:</label>
                   <input
                     type="text"
                     value={customEmoji}
@@ -518,7 +519,7 @@ export function ButtonInspectorSection() {
 
           {/* On and Off Colors with Alpha */}
           <div className="bg-[#141418] p-2 rounded border border-[#2a2a32] space-y-2">
-            <span className="text-[10px] text-zinc-400 font-mono uppercase block">On & Off Colors with Alpha</span>
+            <span className="text-[10px] text-zinc-400 font-mono block">On & Off Colors with Alpha</span>
 
             <div className="space-y-2">
               <ColorPickerWithAlpha
@@ -553,7 +554,7 @@ export function ButtonInspectorSection() {
                     onChange={(e) => updateLayer(selectedLayer.id, { btnGradientEnd: e.target.value })}
                     className="w-6 h-6 rounded border border-[#3a3a44] bg-transparent cursor-pointer"
                   />
-                  <span className="text-[9px] font-mono text-zinc-400 uppercase">{gradientEnd}</span>
+                  <span className="text-[9px] font-mono text-zinc-400">{gradientEnd}</span>
                 </div>
               </div>
 
@@ -567,7 +568,7 @@ export function ButtonInspectorSection() {
                       onChange={(e) => updateLayer(selectedLayer.id, { btnKnobColor: e.target.value })}
                       className="w-6 h-6 rounded border border-[#3a3a44] bg-transparent cursor-pointer"
                     />
-                    <span className="text-[9px] font-mono text-zinc-400 uppercase">{knobColor}</span>
+                    <span className="text-[9px] font-mono text-zinc-400">{knobColor}</span>
                   </div>
                 </div>
               )}
@@ -576,7 +577,7 @@ export function ButtonInspectorSection() {
 
           {/* Border Controls */}
           <div className="space-y-2 bg-[#141418] p-2 rounded border border-[#2a2a32]">
-            <span className="text-[10px] text-zinc-400 font-mono uppercase block">Border & Outline</span>
+            <span className="text-[10px] text-zinc-400 font-mono block">Border & Outline</span>
 
             <div className="grid grid-cols-2 gap-2">
               <div>
@@ -623,10 +624,8 @@ export function ButtonInspectorSection() {
                 <div>
                   <div className="flex items-center justify-between text-[10px] text-zinc-400 mb-1">
                     <span>Corner Radius</span>
-                    <span className="font-mono text-zinc-300 font-semibold">{borderRadius}px</span>
                   </div>
-                  <input
-                    type="range"
+                  <RangeField
                     min="0"
                     max="40"
                     value={borderRadius}
@@ -635,7 +634,7 @@ export function ButtonInspectorSection() {
                         btnBorderRadius: parseInt(e.target.value) || 0,
                       })
                     }
-                    className="w-full accent-purple-500 cursor-pointer"
+                    unit="px"
                   />
                 </div>
 
@@ -684,7 +683,7 @@ export function ButtonInspectorSection() {
                     onChange={(e) => updateLayer(selectedLayer.id, { btnGlowColor: e.target.value })}
                     className="w-5 h-5 rounded border border-[#3a3a44] bg-transparent cursor-pointer"
                   />
-                  <span className="text-[9px] font-mono text-zinc-300 uppercase">{glowColor}</span>
+                  <span className="text-[9px] font-mono text-zinc-300">{glowColor}</span>
                 </div>
               )}
             </div>
@@ -740,7 +739,7 @@ export function ButtonInspectorSection() {
                 <button
                   type="button"
                   onClick={() => addStartAndEndKeyframes(selectedLayer.id, 'buttonProgress', 0, 100, speed)}
-                  className="text-[9px] px-1.5 py-0.5 rounded bg-[#1e1e24] hover:bg-purple-950 text-zinc-300 hover:text-purple-300 border border-[#303038] hover:border-purple-600 transition"
+                  className="text-[9px] px-1.5 py-0.5 rounded bg-[#1e1e24] hover:bg-purple-950 text-zinc-300 hover:text-zinc-100 border border-[#303038] hover:border-purple-600 transition"
                   title="Add 0% start and 100% end keyframes"
                 >
                   0%→100%
@@ -767,7 +766,7 @@ export function ButtonInspectorSection() {
 
           {/* Animation Effects */}
           <div>
-            <label className="text-[10px] text-zinc-400 font-mono uppercase block mb-1.5">
+            <label className="text-[10px] text-zinc-400 font-mono block mb-1.5">
               Motion Animation Effect
             </label>
             <div className="grid grid-cols-3 gap-1">
@@ -794,8 +793,7 @@ export function ButtonInspectorSection() {
               <span>Animation Speed</span>
               <span className="font-mono text-purple-300 font-semibold">{speed.toFixed(1)}x</span>
             </div>
-            <input
-              type="range"
+            <RangeField
               min="0.5"
               max="3"
               step="0.1"
@@ -805,7 +803,6 @@ export function ButtonInspectorSection() {
                   btnAnimSpeed: parseFloat(e.target.value) || 1.5,
                 })
               }
-              className="w-full accent-purple-500 cursor-pointer"
             />
           </div>
         </div>

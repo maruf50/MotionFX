@@ -253,8 +253,8 @@ export function renderArrayShape(
 ) {
   const safeTime = Math.max(0, time);
   const layerOpacity = tr?.opacity !== undefined ? tr.opacity : (ctx.globalAlpha || 1.0);
-  const rows = Math.max(1, Math.min(24, layer.arrayRows ?? 4));
-  const cols = Math.max(1, Math.min(24, layer.arrayCols ?? 5));
+  const rows = Math.max(1, Math.min(200, layer.arrayRows ?? 4));
+  const cols = Math.max(1, Math.min(200, layer.arrayCols ?? 5));
   const gap = Math.max(1, layer.arrayGap ?? 14);
   const itemSize = Math.max(6, layer.arrayItemSize ?? 22);
   const shape = layer.arrayShape || 'circle';
@@ -270,7 +270,7 @@ export function renderArrayShape(
   const borderWidth = layer.arrayItemBorderWidth ?? layer.borderWidth ?? 0;
   const borderColor = layer.arrayItemBorderColor || layer.stroke || '#ffffff';
   const randomSize = layer.arrayRandomSize ?? false;
-  const sizeVariance = Math.max(0.05, Math.min(0.8, layer.arraySizeVariance ?? 0.35));
+  const sizeVariance = Math.max(0.05, Math.min(1, layer.arraySizeVariance ?? 0.35));
   const randomRot = layer.arrayRandomRotation ?? false;
   const baseRotation = ((layer.arrayItemRotation ?? 0) * Math.PI) / 180;
 
