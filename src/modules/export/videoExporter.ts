@@ -150,20 +150,72 @@ export class VideoExporter {
         onComplete();
       };
 
-      const totalFrames = Math.max(1, Math.round(duration * fps));
       const frameIntervalMs = 1000 / fps;
-      const videoTrack = stream.getVideoTracks()[0] as any;
+      const renderOpts = {
+        canvasBg,
+        showGuides: false,
+        selectedLayerId: null,
+        hideSelectionGizmo: true,
+      };
 
-      this.recorder.start();
+      // The timeline follows the real-time clock, the same clock that MediaRecorder stamps frames with
+      // and that <video> elements play on. Counting frames instead lets the timeline fall behind whenever a
+      // frame takes longer than 1/fps, and video clips then drift and keep seeking back (visible stutter).
+      let clockStart = 0;
+      let pausedAt = 0;
+      const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      const elapsedSec = () => ((pausedAt || now()) - clockStart) / 1000;
 
-      let currentFrame = 0;
+      // Hidden tabs stop requestAnimationFrame: pause the recording, the clock, videos and sound until visible again.
+      const onVisibilityChange = () => {
+        if (this.isCancelled || !this.recorder) return;
+        if (document.hidden && !pausedAt) {
+          pausedAt = now();
+          if (this.recorder.state === 'recording') this.recorder.pause();
+          pauseAllVideos();
+          if (mediaStreamDest) (mediaStreamDest.context as AudioContext).suspend().catch(() => undefined);
+        } else if (!document.hidden && pausedAt) {
+          clockStart += now() - pausedAt;
+          pausedAt = 0;
+          if (mediaStreamDest) (mediaStreamDest.context as AudioContext).resume().catch(() => undefined);
+          if (this.recorder.state === 'paused') this.recorder.resume();
+          scheduleNext();
+        }
+      };
+      document.addEventListener('visibilitychange', onVisibilityChange);
+      const prevRelease = this.releaseVideo;
+      this.releaseVideo = () => {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+        prevRelease();
+        this.releaseVideo = () => {};
+      };
+
+      let rafId = 0;
+      const scheduleNext = () => {
+        if (this.isCancelled || pausedAt) return;
+        cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(renderNextFrame);
+      };
+
       const triggeredAudioSet = new Set<string>();
+      let lastFrameTime = -1;
 
       const renderNextFrame = () => {
-        if (this.isCancelled) return;
+        if (this.isCancelled || pausedAt) return;
 
-        const frameTime = Math.min(duration, currentFrame / fps);
-        const pct = Math.min(99, Math.round((currentFrame / totalFrames) * 100));
+        const elapsed = elapsedSec();
+        if (elapsed >= duration) {
+          finish();
+          return;
+        }
+        // Snap to the export frame grid, and skip display refreshes that fall inside an already-rendered frame
+        const frameTime = Math.floor(elapsed * fps) / fps;
+        if (frameTime === lastFrameTime) {
+          scheduleNext();
+          return;
+        }
+        lastFrameTime = frameTime;
+        const pct = Math.min(99, Math.round((elapsed / duration) * 100));
         onProgress(pct, frameTime, duration, fps);
 
         // Play audio into mediaStreamDest if layer start time is reached
@@ -189,61 +241,32 @@ export class VideoExporter {
           });
         }
 
-        // Video clips play in real time alongside the recorder (drift is corrected each frame)
+        // Video clips play in real time on the same clock as the timeline (drift is corrected each frame)
         syncVideoLayers(layers, frameTime, true);
 
-        // Render deterministic frame at exact timestamp frameTime
-        renderSceneAtTime(ctx, canvas.width, canvas.height, layers, frameTime, duration, {
-          canvasBg,
-          showGuides: false,
-          selectedLayerId: null,
-          hideSelectionGizmo: true,
-        });
+        // captureStream(fps) picks up the repainted canvas on its own
+        renderSceneAtTime(ctx, canvas.width, canvas.height, layers, frameTime, duration, renderOpts);
 
-        // Request track capture if browser supports manual capture
-        if (typeof videoTrack?.requestFrame === 'function') {
-          try {
-            videoTrack.requestFrame();
-          } catch {
-            // ignore
-          }
-        }
-
-        currentFrame++;
-
-        if (currentFrame <= totalFrames) {
-          // Deliver next frame at accurate frame cadence so encoder captures each frame
-          setTimeout(renderNextFrame, frameIntervalMs);
-        } else {
-          // Render final duration frame
-          renderSceneAtTime(ctx, canvas.width, canvas.height, layers, duration, duration, {
-            canvasBg,
-            showGuides: false,
-            selectedLayerId: null,
-            hideSelectionGizmo: true,
-          });
-
-          if (typeof videoTrack?.requestFrame === 'function') {
-            try {
-              videoTrack.requestFrame();
-            } catch {
-              // ignore
-            }
-          }
-
-          onProgress(100, duration, duration, fps);
-          pauseAllVideos();
-
-          // Allow recorder buffer to flush trailing frames
-          setTimeout(() => {
-            if (this.recorder && this.recorder.state !== 'inactive') {
-              this.recorder.stop();
-            }
-          }, Math.max(250, Math.round(frameIntervalMs * 4)));
-        }
+        scheduleNext();
       };
 
-      // Kick off deterministic frame encoding
+      const finish = () => {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+        pauseAllVideos();
+        renderSceneAtTime(ctx, canvas.width, canvas.height, layers, duration, duration, renderOpts);
+        onProgress(100, duration, duration, fps);
+
+        // Allow recorder buffer to flush trailing frames
+        setTimeout(() => {
+          if (this.recorder && this.recorder.state !== 'inactive') {
+            this.recorder.stop();
+          }
+        }, Math.max(250, Math.round(frameIntervalMs * 4)));
+      };
+
+      this.recorder.start();
+      clockStart = now();
+      if (document.hidden) onVisibilityChange();
       renderNextFrame();
     } catch (err: unknown) {
       this.releaseVideo();
