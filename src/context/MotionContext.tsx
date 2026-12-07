@@ -441,6 +441,8 @@ export function scaleLayerToResolution(
     'btnBorderWidth',
     'particleSize',
     'cursorSize',
+    'timerFontSize',
+    'timerRingThickness',
   ] as const satisfies readonly (keyof Layer)[];
   for (const key of metrics) {
     const v = layer[key];

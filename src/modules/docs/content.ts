@@ -90,6 +90,7 @@ Line, Rect, Circle, Star, Polygon, Pill and **Pen** (draw a custom vector path).
 - **Cursor** — an animated pointer with click ripples, for UI demos.
 - **Graph** — column, bar, line, area, pie / donut and combo charts that grow in.
 - **Particles** — confetti, burst, fireworks, snow, rain, bubbles, sparkle, fireflies, warp and smoke.
+- **Timer** — countdown or stopwatch that starts with the layer. Type the start and stop time ("1:30", "1h 30m", "2d 4:00:00"), set the speed (or **Fit to layer** so it ends with the layer), pick a format (SS up to DD:HH:MM:SS, optional hundredths) and a style: plain, cards, split-flap **flip** or a progress **ring**. Digits can roll or pop as they change, turn a warning colour in the last seconds, and blink when finished.
 
 ### Text, images & stickers
 - **Text** supports Google Fonts, multiple lines, alignment, letter-spacing, line-height, ALL CAPS and shadows.
@@ -109,7 +110,7 @@ One-click presets that write editable keyframes with their own easing:
 Fade, Scale and **Slide** in / out on top of the keyframes, each with *In & Out*, *In only* or *Out only*, a duration and an optional easing.
 
 ### Loop Behaviors
-Ambient motion with zero keyframes: Pulse, Heartbeat, Breathe, Float, Bounce, Swing, Spin, Orbit, Shake, Jelly and Blink — each with speed and strength. Put a loop on a **group** to move everything inside it together.
+Ambient motion with zero keyframes: Pulse, Heartbeat, Breathe, Float, Bounce, Swing, Spin, Orbit, Shake, Jelly and Blink — each with speed and strength. Put a loop on a **group** to move everything inside it together. Speed and strength can be keyframed with the ◆ next to each slider: ramp speed from 0 to ease a spin in, or strength down to 0 to let a float settle. A negative strength reverses Spin and Orbit.
 
 ### Wiggle
 Smooth random hand-held motion for position, rotation and scale, with frequency and a re-rollable seed.

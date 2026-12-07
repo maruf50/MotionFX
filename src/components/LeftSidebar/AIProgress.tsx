@@ -39,7 +39,7 @@ export function AIProgress({ progress, startedAt, providerLabel }: Props) {
   }, []);
 
   // Track when we last heard anything from the provider, to detect stalls.
-  const key = `${progress.stage}|${progress.attempt}|${progress.chars}|${progress.thinkingChars}`;
+  const key = `${progress.stage}|${progress.attempt}|${progress.chars}|${progress.thinkingChars}|${progress.model}`;
   if (key !== lastKey) {
     setLastKey(key);
     setLastChangeAt(now); // within one 250 ms tick of the real change
@@ -85,6 +85,22 @@ export function AIProgress({ progress, startedAt, providerLabel }: Props) {
           {progress.percent}% · {formatElapsed(elapsed)}
         </span>
       </div>
+
+      <div className="text-[10px] text-zinc-500 truncate" title={progress.model}>
+        Model: <span className="font-mono text-zinc-300">{progress.model}</span>
+      </div>
+      {progress.skipped.length > 0 && (
+        <ul className="space-y-0.5 text-[10px] leading-snug text-amber-200/80">
+          {progress.skipped.map((k) => (
+            <li key={k.model} className="flex gap-1.5" title={k.reason}>
+              <TriangleAlert className="w-3 h-3 shrink-0 mt-0.5" />
+              <span className="min-w-0 break-words">
+                <span className="font-mono">{k.model}</span> failed, switched model. <span className="text-zinc-500">{k.reason}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
 
       <div
         className="relative h-1.5 rounded-full bg-[#26262d] overflow-hidden"

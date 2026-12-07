@@ -6,6 +6,7 @@ import { renderTextLayer, getTextLines } from './text';
 import { renderImageLayer } from './media';
 import { renderVideoLayer } from './video';
 import { getBranchEndpoints } from './branching';
+import { measureTimer } from './timer';
 import { applyLayerFilter } from './filters';
 import { resolveColorOrGradient } from './gradients';
 import { buildCanvasFontString } from '../fonts/googleFonts';
@@ -62,6 +63,9 @@ export function getLayerDimensions(
       width: layer.width || 260,
       height: layer.height || 36,
     };
+  }
+  if (layer.shapeType === 'timer') {
+    return measureTimer(ctx, layer);
   }
   if (layer.shapeType === 'branching') {
     const totalW = (layer.branchTrunkLength || 50) + (layer.branchLength || 130) + (layer.branchEndSize || 8) * 2;

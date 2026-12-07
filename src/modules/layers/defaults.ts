@@ -85,6 +85,12 @@ export function createShapeLayer(shapeType: ShapeType, { index, color, x, y }: S
     baseH = 260;
     baseBorderW = 0;
     layerName = `Particles ${index + 1}`;
+  } else if (shapeType === 'timer') {
+    baseW = 240;
+    baseH = 90;
+    baseBorderW = 0;
+    baseRadius = 12;
+    layerName = `Timer ${index + 1}`;
   } else if (shapeType === 'custom') {
     baseW = 200;
     baseH = 160;
@@ -303,6 +309,31 @@ export function createShapeLayer(shapeType: ShapeType, { index, color, x, y }: S
     particleSpin: shapeType === 'particles' ? true : undefined,
     particleFade: shapeType === 'particles' ? true : undefined,
     particleSeed: shapeType === 'particles' ? Math.round(Math.random() * 1000) : undefined,
+    ...(shapeType === 'timer'
+      ? {
+          timerMode: 'countdown' as const,
+          timerStart: 10,
+          timerEnd: 0,
+          timerSpeed: 1,
+          timerFormat: 'auto' as const,
+          timerShowMs: false,
+          timerStyle: 'cards' as const,
+          timerDigitAnim: 'roll' as const,
+          timerShowLabels: true,
+          timerFontSize: 56,
+          timerColor: '#ffffff',
+          timerLabelColor: 'rgba(255, 255, 255, 0.55)',
+          timerCardColor: '#1c1c24',
+          timerRingColor: color,
+          timerTrackColor: 'rgba(255, 255, 255, 0.12)',
+          timerRingThickness: 8,
+          timerWarnAt: 3,
+          timerWarnColor: '#f43f5e',
+          timerEndBlink: true,
+          fontFamily: 'Inter',
+          fontWeight: 700,
+        }
+      : {}),
     x,
     y,
     scaleX: 1,

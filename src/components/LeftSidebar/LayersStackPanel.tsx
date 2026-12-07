@@ -32,6 +32,7 @@ import {
   X,
   Check,
   Percent,
+  Timer,
   GitBranch,
   Route,
   Blend,
@@ -65,6 +66,7 @@ function getLayerIcon(layer: Layer): React.ReactNode {
   if (layer.type === 'video') return <Film className="w-3.5 h-3.5 text-sky-400" />;
   if (layer.type === 'audio') return <Volume2 className="w-3.5 h-3.5 text-pink-400" />;
   if (layer.shapeType === 'bar') return <Percent className="w-3.5 h-3.5 text-purple-400" />;
+  if (layer.shapeType === 'timer') return <Timer className="w-3.5 h-3.5 text-purple-400" />;
   if (layer.shapeType === 'branching') return <GitBranch className="w-3.5 h-3.5 text-purple-400" />;
   if (layer.shapeType === 'pathFollower') return <Route className="w-3.5 h-3.5 text-purple-400" />;
   if (layer.shapeType === 'line') return <Minus className="w-3.5 h-3.5 text-zinc-300" />;

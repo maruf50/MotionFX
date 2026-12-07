@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Square,
   Circle,
@@ -23,14 +23,63 @@ import {
   PartyPopper,
   Film,
   LoaderCircle,
+  Timer,
+  ChevronDown,
   Image as ImageIcon,
 } from 'lucide-react';
 import { useMotion } from '@/context/MotionContext';
 import { probeVideoFile } from '@/modules/renderers/video';
 import { saveVideoAsset } from '@/modules/assets/videoStore';
 
+type SectionId = 'shapes' | 'media' | 'motion';
+const SECTIONS_KEY = 'motionfx_create_sections_collapsed';
+
+/** Clickable section heading that folds its content away; remembers its state in this browser. */
+function SectionHeader({
+  title,
+  collapsed,
+  onToggle,
+  count,
+}: {
+  title: string;
+  collapsed: boolean;
+  onToggle: () => void;
+  count: number;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={!collapsed}
+      title={collapsed ? `Show ${title.toLowerCase()}` : `Hide ${title.toLowerCase()}`}
+      className="w-full flex items-center gap-1 mb-1 text-[11px] font-medium text-zinc-500 hover:text-zinc-300 cursor-pointer group"
+    >
+      <ChevronDown className={`w-3 h-3 transition-transform ${collapsed ? '-rotate-90' : ''}`} />
+      <span>{title}</span>
+      {collapsed && <span className="ml-auto text-[10px] text-zinc-600 group-hover:text-zinc-400">{count}</span>}
+    </button>
+  );
+}
+
 export function AddElementsPanel() {
   const { addShape, addText, addAudio, addImage, addVideo, addSticker } = useMotion();
+  const [collapsed, setCollapsed] = useState<Record<SectionId, boolean>>({ shapes: false, media: false, motion: false });
+  // stored state is only readable on the client: hydrate after mount
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SECTIONS_KEY) || '{}');
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time hydration from browser storage
+      setCollapsed((c) => ({ ...c, ...saved }));
+    } catch {}
+  }, []);
+  const toggleSection = (id: SectionId) =>
+    setCollapsed((c) => {
+      const next = { ...c, [id]: !c[id] };
+      try {
+        localStorage.setItem(SECTIONS_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
   const [videoStatus, setVideoStatus] = useState<{ kind: 'busy' | 'error'; text: string } | null>(null);
@@ -102,28 +151,29 @@ export function AddElementsPanel() {
     { id: 'button', label: 'UI button', desc: 'Toggle, press, CTA', icon: ToggleLeft },
     { id: 'cursor', label: 'Cursor', desc: 'Moves and clicks', icon: MousePointer },
     { id: 'particles', label: 'Particles', desc: 'Confetti, snow, sparks', icon: PartyPopper },
+    { id: 'timer', label: 'Timer', desc: 'Countdown, stopwatch', icon: Timer },
   ];
 
   const tile =
     'flex flex-col items-center justify-center gap-1 h-12 rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06] transition cursor-pointer';
 
   return (
-    <div className="p-3 border-b border-[var(--mfx-border)] space-y-3">
+    <div className="p-3 space-y-2">
       <section>
-        <h3 className="text-[11px] font-medium text-zinc-500 mb-1">Shapes</h3>
-        <div className="grid grid-cols-7 gap-0.5">
+        <SectionHeader title="Shapes" collapsed={collapsed.shapes} onToggle={() => toggleSection('shapes')} count={shapeTools.length} />
+        {!collapsed.shapes && <div className="grid grid-cols-7 gap-0.5">
           {shapeTools.map(({ id, label, title, icon: Icon, iconClass }) => (
             <button key={id} type="button" onClick={() => addShape(id)} className={tile} title={title}>
               <Icon className={`w-4 h-4 ${iconClass ?? ''}`} />
               <span className="text-[10px]">{label}</span>
             </button>
           ))}
-        </div>
+        </div>}
       </section>
 
       <section>
-        <h3 className="text-[11px] font-medium text-zinc-500 mb-1">Media</h3>
-        <div className="grid grid-cols-5 gap-0.5">
+        <SectionHeader title="Media" collapsed={collapsed.media} onToggle={() => toggleSection('media')} count={5} />
+        {!collapsed.media && <div className="grid grid-cols-5 gap-0.5">
           <button type="button" onClick={() => addText('none')} className={tile} title="Text layer">
             <Type className="w-4 h-4" />
             <span className="text-[10px]">Text</span>
@@ -150,7 +200,7 @@ export function AddElementsPanel() {
             <Smile className="w-4 h-4" />
             <span className="text-[10px]">Sticker</span>
           </button>
-        </div>
+        </div>}
         <input
           ref={fileInputRef}
           type="file"
@@ -170,8 +220,13 @@ export function AddElementsPanel() {
       </section>
 
       <section>
-        <h3 className="text-[11px] font-medium text-zinc-500 mb-1">Motion elements</h3>
-        <div className="grid grid-cols-2 gap-x-1">
+        <SectionHeader
+          title="Motion elements"
+          collapsed={collapsed.motion}
+          onToggle={() => toggleSection('motion')}
+          count={motionTools.length}
+        />
+        {!collapsed.motion && <div className="grid grid-cols-2 gap-x-1">
           {motionTools.map(({ id, label, desc, icon: Icon }) => (
             <button
               key={id}
@@ -187,7 +242,7 @@ export function AddElementsPanel() {
               </span>
             </button>
           ))}
-        </div>
+        </div>}
       </section>
     </div>
   );

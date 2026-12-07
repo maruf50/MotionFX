@@ -14,9 +14,21 @@ import {
   EyeOff,
   Trash2,
   ExternalLink,
+  Check,
+  LoaderCircle,
+  Shuffle,
 } from 'lucide-react';
 import { useMotion } from '@/context/MotionContext';
-import { GenProgress, PROVIDERS, ProviderId, generateScene, listModels } from '@/modules/ai';
+import {
+  GenProgress,
+  ModelOption,
+  PROVIDERS,
+  ProviderId,
+  fallbackModels,
+  generateScene,
+  listModels,
+  rankModels,
+} from '@/modules/ai';
 import { AIProgress } from './AIProgress';
 
 /* ---------------- persisted settings (this browser only) ---------------- */
@@ -29,6 +41,8 @@ interface ProviderSettings {
 interface AISettings {
   provider: ProviderId;
   remember: boolean;
+  /** if the chosen model fails, retry on the next available one */
+  autoFallback: boolean;
   providers: Record<ProviderId, ProviderSettings>;
   history: string[];
 }
@@ -39,6 +53,7 @@ const PROVIDER_IDS = Object.keys(PROVIDERS) as ProviderId[];
 const defaultSettings = (): AISettings => ({
   provider: 'anthropic',
   remember: true,
+  autoFallback: true,
   providers: Object.fromEntries(
     PROVIDER_IDS.map((id) => [id, { apiKey: '', model: PROVIDERS[id].defaultModel, baseUrl: '' }])
   ) as Record<ProviderId, ProviderSettings>,
@@ -58,6 +73,7 @@ function loadSettings(): AISettings {
       ...base,
       provider: saved.provider && PROVIDERS[saved.provider] ? saved.provider : base.provider,
       remember: saved.remember ?? true,
+      autoFallback: saved.autoFallback ?? true,
       history: Array.isArray(saved.history) ? saved.history.slice(0, 8) : [],
     };
   } catch {
@@ -90,6 +106,9 @@ const EXAMPLES = [
 
 const DURATIONS = [0, 5, 8, 10, 15];
 
+/** Wall-clock time, read in event handlers only. */
+const clockNow = () => Date.now();
+
 const fieldCls =
   'w-full bg-[#141417] border border-[#2a2a31] rounded-md px-2 py-1.5 text-[11px] text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-violet-500/60';
 
@@ -109,8 +128,11 @@ export function AIGeneratePanel() {
   const [showKey, setShowKey] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showWarnings, setShowWarnings] = useState(false);
-  const [models, setModels] = useState<string[]>([]);
+  /** live model lists per provider, fetched with the key */
+  const [modelLists, setModelLists] = useState<Partial<Record<ProviderId, ModelOption[]>>>({});
   const [loadingModels, setLoadingModels] = useState(false);
+  const [modelsError, setModelsError] = useState('');
+  const [reloadTick, setReloadTick] = useState(0);
   const abortRef = useRef<AbortController | null>(null);
 
   // localStorage is only available on the client: read after mount.
@@ -132,9 +154,57 @@ export function AIGeneratePanel() {
 
   const selectProvider = (id: ProviderId) => {
     setSettings((s) => ({ ...s, provider: id }));
-    setModels([]);
     setError('');
   };
+
+  // Load the models this key can use whenever the key (or provider / base URL) changes.
+  const providerId = settings.provider;
+  const keyValue = ps.apiKey.trim();
+  const baseValue = ps.baseUrl.trim();
+  useEffect(() => {
+    if (!loaded || !keyValue) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setLoadingModels(true);
+      setModelsError('');
+      try {
+        const list = rankModels(providerId, await listModels(providerId, keyValue, baseValue || undefined));
+        if (cancelled) return;
+        setModelLists((m) => ({ ...m, [providerId]: list }));
+        if (!list.length) setModelsError('No models returned for this key.');
+        // one of our default picks that this key cannot use: switch to the best one it can
+        // (a custom model id the user typed is left alone)
+        setSettings((s) => {
+          const cur = s.providers[providerId];
+          const ours = !cur.model || PROVIDERS[providerId].suggestedModels.includes(cur.model);
+          if (!list.length || !ours || list.some((m) => m.id === cur.model)) return s;
+          return { ...s, providers: { ...s.providers, [providerId]: { ...cur, model: list[0].id } } };
+        });
+      } catch (e) {
+        if (cancelled) return;
+        setModelLists((m) => ({ ...m, [providerId]: undefined }));
+        setModelsError((e as Error).message);
+      } finally {
+        if (!cancelled) setLoadingModels(false);
+      }
+    }, 600); // wait until the key has been typed/pasted
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      setLoadingModels(false);
+    };
+  }, [loaded, providerId, keyValue, baseValue, reloadTick]);
+
+  const liveModels = keyValue ? modelLists[providerId] : undefined;
+  const baseModels: ModelOption[] = liveModels ?? provider.suggestedModels.map((id) => ({ id, label: id }));
+  const customModel = ps.model.trim();
+  const shownModels: ModelOption[] =
+    customModel && !baseModels.some((m) => m.id === customModel)
+      ? [{ id: customModel, label: `${customModel} (custom)` }, ...baseModels]
+      : baseModels;
+  const recommended = new Set(provider.suggestedModels);
+  const fallbackOrder = settings.autoFallback ? fallbackModels(providerId, ps.model.trim(), liveModels) : [];
+  const labelOf = (id: string) => shownModels.find((m) => m.id === id)?.label ?? id;
 
   const aspect = (() => {
     const { width, height } = canvasResolution;
@@ -142,21 +212,6 @@ export function AIGeneratePanel() {
     const d = g(width, height) || 1;
     return `${width / d}:${height / d} (${width}×${height})`;
   })();
-
-  const handleLoadModels = async () => {
-    if (!ps.apiKey.trim()) return setError('Enter your API key first.');
-    setLoadingModels(true);
-    setError('');
-    try {
-      const list = await listModels(settings.provider, ps.apiKey.trim(), ps.baseUrl.trim() || undefined);
-      setModels(list);
-      if (!list.length) setError('No models returned for this key.');
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setLoadingModels(false);
-    }
-  };
 
   const handleGenerate = async () => {
     const text = prompt.trim();
@@ -170,13 +225,14 @@ export function AIGeneratePanel() {
     setError('');
     setWarnings([]);
     setLastResult('');
-    setStartedAt(Date.now());
-    setProgress({ stage: 'connecting', attempt: 1, chars: 0, thinkingChars: 0, percent: 1 });
+    setStartedAt(clockNow());
+    setProgress({ stage: 'connecting', attempt: 1, chars: 0, thinkingChars: 0, percent: 1, model: ps.model.trim(), skipped: [] });
     try {
       const result = await generateScene({
         provider: settings.provider,
         apiKey: ps.apiKey.trim(),
         model: ps.model.trim(),
+        fallbackModels: fallbackOrder,
         baseUrl: ps.baseUrl.trim() || undefined,
         prompt: text,
         duration: duration || undefined,
@@ -186,10 +242,13 @@ export function AIGeneratePanel() {
       });
       loadGeneratedScene(result.scene);
       setWarnings(result.warnings);
+      const switched = result.skipped.length
+        ? ` Used ${labelOf(result.model)} because ${result.skipped.map((k) => labelOf(k.model)).join(' and ')} failed.`
+        : '';
       setLastResult(
         `Created "${result.scene.name}" — ${result.scene.layers.length} layers, ${result.scene.duration}s${
           result.attempts > 1 ? ' (after one auto-fix)' : ''
-        }. Ctrl+Z to undo.`
+        }.${switched} Ctrl+Z to undo.`
       );
       setSettings((s) => ({ ...s, history: [text, ...s.history.filter((h) => h !== text)].slice(0, 8) }));
     } catch (e) {
@@ -291,33 +350,91 @@ export function AIGeneratePanel() {
 
         {/* Model */}
         <div className="space-y-1">
-          <label htmlFor="ai-model" className="text-[10px] text-zinc-500">Model</label>
-          <div className="flex gap-1">
-            <input
-              id="ai-model"
-              list="ai-model-options"
-              value={ps.model}
-              onChange={(e) => updateProvider({ model: e.target.value })}
-              placeholder={provider.defaultModel}
-              spellCheck={false}
-              className={fieldCls}
-            />
-            <datalist id="ai-model-options">
-              {(models.length ? models : provider.suggestedModels).map((m) => (
-                <option key={m} value={m} />
-              ))}
-            </datalist>
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] text-zinc-500">
+              {liveModels ? `Models on your key (${liveModels.length})` : 'Model'}
+            </span>
             <button
               type="button"
-              onClick={handleLoadModels}
-              disabled={loadingModels || busy}
-              title="Load the models available to your key"
-              className="px-2 rounded-md border border-[#2a2a31] text-zinc-500 hover:text-zinc-200 cursor-pointer disabled:opacity-50"
+              onClick={() => setReloadTick((t) => t + 1)}
+              disabled={!keyValue || loadingModels || busy}
+              title="Reload the models available to your key"
+              className="p-0.5 rounded text-zinc-500 hover:text-zinc-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${loadingModels ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3 h-3 ${loadingModels ? 'animate-spin' : ''}`} />
             </button>
           </div>
-          {models.length > 0 && <p className="text-[10px] text-zinc-600">{models.length} models available — pick from the list.</p>}
+
+          <div
+            role="listbox"
+            aria-label="Model"
+            className="max-h-44 overflow-y-auto rounded-md border border-[#2a2a31] bg-[#141417] divide-y divide-[#1f1f25]"
+          >
+            {loadingModels && !liveModels && (
+              <div className="px-2 py-2 text-[10.5px] text-zinc-500 flex items-center gap-1.5">
+                <LoaderCircle className="w-3 h-3 animate-spin" /> Loading the models on your key…
+              </div>
+            )}
+            {shownModels.map((m) => {
+              const active = m.id === ps.model;
+              const fbIdx = fallbackOrder.indexOf(m.id);
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  onClick={() => updateProvider({ model: m.id })}
+                  disabled={busy}
+                  className={`w-full px-2 py-1.5 text-left flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed ${
+                    active ? 'bg-violet-500/15' : 'hover:bg-[#1c1c21]'
+                  }`}
+                >
+                  <Check className={`w-3 h-3 shrink-0 ${active ? 'text-violet-300' : 'text-transparent'}`} />
+                  <span className="min-w-0 flex-1">
+                    <span className={`block truncate text-[11px] ${active ? 'text-white' : 'text-zinc-300'}`}>{m.label}</span>
+                    {m.label !== m.id && <span className="block truncate font-mono text-[9.5px] text-zinc-600">{m.id}</span>}
+                  </span>
+                  {fbIdx >= 0 && (
+                    <span className="shrink-0 text-[9px] text-zinc-500" title="Tried automatically if the models above it fail">
+                      backup {fbIdx + 1}
+                    </span>
+                  )}
+                  {recommended.has(m.id) && fbIdx < 0 && !active && (
+                    <span className="shrink-0 text-[9px] text-violet-300/70">recommended</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {!keyValue && (
+            <p className="text-[10px] leading-snug text-zinc-600">Add your key to see every model your account can use.</p>
+          )}
+          {modelsError && (
+            <p className="text-[10px] leading-snug text-rose-300/90" role="alert">
+              Couldn&apos;t load models: {modelsError}
+            </p>
+          )}
+
+          <label className="flex items-start gap-1.5 pt-0.5 text-[10px] text-zinc-400 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={settings.autoFallback}
+              onChange={(e) => setSettings((s) => ({ ...s, autoFallback: e.target.checked }))}
+              className="accent-violet-500 mt-px"
+            />
+            <span>
+              <span className="flex items-center gap-1">
+                <Shuffle className="w-3 h-3" /> Switch model automatically if one fails
+              </span>
+              {settings.autoFallback && fallbackOrder.length > 0 && (
+                <span className="block text-zinc-600 leading-snug">
+                  {[ps.model, ...fallbackOrder].map(labelOf).join(' → ')}
+                </span>
+              )}
+            </span>
+          </label>
         </div>
 
         <button
@@ -330,6 +447,15 @@ export function AIGeneratePanel() {
         </button>
         {showAdvanced && (
           <div className="space-y-1">
+            <label htmlFor="ai-model" className="text-[10px] text-zinc-500">Custom model ID</label>
+            <input
+              id="ai-model"
+              value={ps.model}
+              onChange={(e) => updateProvider({ model: e.target.value })}
+              placeholder={provider.defaultModel}
+              spellCheck={false}
+              className={fieldCls}
+            />
             <label htmlFor="ai-base" className="text-[10px] text-zinc-500">Base URL / proxy (optional)</label>
             <input
               id="ai-base"

@@ -210,7 +210,7 @@ function sanitizeFilters(raw: unknown, warn: (m: string) => void, where: string)
 const KIND_ALIASES: Record<string, LayerKind> = {
   square: 'rect', rectangle: 'rect', box: 'rect', ellipse: 'circle', dot: 'circle', hexagon: 'polygon', triangle: 'polygon',
   chart: 'graph', audio: 'sound', sfx: 'sound', progress: 'bar', progressbar: 'bar', grid: 'array', matrix: 'array',
-  cards: 'card', path: 'pathDraw', confetti: 'particles', label: 'text', heading: 'text', title: 'text',
+  cards: 'card', path: 'pathDraw', confetti: 'particles', countdown: 'timer', stopwatch: 'timer', clock: 'timer', label: 'text', heading: 'text', title: 'text',
 };
 
 const BASE_KEYS = new Set([

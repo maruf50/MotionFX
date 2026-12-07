@@ -18,7 +18,9 @@ export type AnimatableProp =
   | 'filterIntensity'
   | 'graphProgress'
   | 'audioVolume'
-  | 'audioPitch';
+  | 'audioPitch'
+  | 'loopSpeed'
+  | 'loopAmount';
 
 export interface Keyframe {
   time: number; // in seconds
@@ -58,7 +60,14 @@ export type ShapeType =
   | 'button'
   | 'cursor'
   | 'graph'
-  | 'particles';
+  | 'particles'
+  | 'timer';
+
+export type TimerMode = 'countdown' | 'countup';
+/** 'auto' picks the smallest format that fits the start/end values */
+export type TimerFormat = 'auto' | 'ss' | 'mm:ss' | 'hh:mm:ss' | 'dd:hh:mm:ss';
+export type TimerStyle = 'plain' | 'cards' | 'flip' | 'ring';
+export type TimerDigitAnim = 'none' | 'roll' | 'pop';
 
 export type ParticleMode =
   | 'confetti'
@@ -680,8 +689,8 @@ export interface Layer {
   labelColor?: string; // timeline / layer stack color tag
   // Looping procedural behaviour (pulse, float, spin...) applied on top of keyframes
   loopBehavior?: LoopBehavior;
-  loopSpeed?: number; // cycles per second (0.1 to 6)
-  loopAmount?: number; // strength 0 to 300 (%)
+  loopSpeed?: number; // cycles per second (0.1 to 6), keyframable via 'loopSpeed'
+  loopAmount?: number; // strength 0 to 300 (%), negative = reverse direction (spin / orbit); keyframable via 'loopAmount'
   // Motion trail / echo (draws delayed copies of the layer)
   echoEnabled?: boolean;
   echoCount?: number; // 1 to 12
@@ -705,6 +714,26 @@ export interface Layer {
   particleGlow?: boolean;
   particleSeed?: number;
   particleShowArea?: boolean;
+  // Timer / countdown (shapeType 'timer'); also uses fontFamily / fontWeight
+  timerMode?: TimerMode;
+  timerStart?: number; // seconds shown when the layer starts
+  timerEnd?: number; // seconds where it stops (count-up: 0 or below start = no limit)
+  timerSpeed?: number; // timer seconds per real second (0.1 to 100)
+  timerFormat?: TimerFormat;
+  timerShowMs?: boolean; // hundredths of a second
+  timerStyle?: TimerStyle;
+  timerDigitAnim?: TimerDigitAnim; // how digits change (plain, cards and ring styles)
+  timerShowLabels?: boolean; // DAYS / HRS / MIN / SEC under the digits
+  timerFontSize?: number; // digit height in px
+  timerColor?: string; // digits
+  timerLabelColor?: string;
+  timerCardColor?: string; // card / flip panel background
+  timerRingColor?: string; // ring progress
+  timerTrackColor?: string; // ring track
+  timerRingThickness?: number; // px
+  timerWarnAt?: number; // seconds left (countdown) when digits switch to the warning colour; 0 = off
+  timerWarnColor?: string;
+  timerEndBlink?: boolean; // blink once the timer reaches its end
   // Timeline in/out range (After Effects style layer bar & trimming)
   startTime?: number; // in seconds, defaults to 0
   endTime?: number;   // in seconds, defaults to composition duration

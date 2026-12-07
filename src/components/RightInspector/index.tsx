@@ -50,6 +50,7 @@ import { QuickAnimateSection } from './QuickAnimateSection';
 import { LoopBehaviorSection, SelectedKeyframeSection } from './LoopBehaviorSection';
 import { MotionTrailSection } from './MotionTrailSection';
 import { ParticlesInspectorSection } from './ParticlesInspectorSection';
+import { TimerInspectorSection } from './TimerInspectorSection';
 
 interface RightInspectorProps {
   width?: number;
@@ -76,6 +77,7 @@ const SPECIAL_SHAPES = new Set([
   'cursor',
   'graph',
   'particles',
+  'timer',
 ]);
 
 export function layerTypeVisual(layer: Layer): { icon: typeof Sliders; color: string; label: string } {
@@ -328,6 +330,7 @@ export function RightInspector({ width, collapsed = false, onToggleCollapse }: R
                 {selectedLayer.shapeType === 'cursor' && <CursorInspectorSection />}
                 {selectedLayer.shapeType === 'graph' && <GraphInspectorSection />}
                 {selectedLayer.shapeType === 'particles' && <ParticlesInspectorSection />}
+                {selectedLayer.shapeType === 'timer' && <TimerInspectorSection />}
 
                 {selectedLayer.type === 'shape' && !SPECIAL_SHAPES.has(selectedLayer.shapeType || '') && (
                   <ShapeStyleSection />

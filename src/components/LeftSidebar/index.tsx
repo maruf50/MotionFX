@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Shapes, Layers, LayoutTemplate, PanelLeftClose, PanelLeftOpen, Keyboard, Wand } from 'lucide-react';
 import { useMotion } from '@/context/MotionContext';
 import { AddElementsPanel } from './AddElementsPanel';
@@ -23,9 +23,63 @@ const RAIL_ITEMS: { id: SidebarTab; label: string; title: string; icon: typeof S
   { id: 'ai', label: 'AI', title: 'Generate with AI', icon: Wand, hint: 'Generate a scene from a prompt with Claude, ChatGPT, Gemini or DeepSeek' },
 ];
 
+const TOOLS_HEIGHT_KEY = 'motionfx_panel_create_tools_height';
+/** room always kept for each side of the Create tab split */
+const MIN_TOOLS_HEIGHT = 48;
+const MIN_LAYERS_HEIGHT = 90;
+
 export function LeftSidebar({ width, collapsed = false, onToggleCollapse }: LeftSidebarProps) {
   const [activeTab, setActiveTab] = useState<SidebarTab>('elements');
   const { layers } = useMotion();
+
+  // Create tab: the tools take what they need up to a draggable limit; Scene Layers get the rest,
+  // so folding a tools section hands its space straight to the layers list.
+  const splitRef = useRef<HTMLDivElement | null>(null);
+  const toolsRef = useRef<HTMLDivElement | null>(null);
+  /** max height of the tools area in px; null = default (55% of the column) */
+  const [toolsMax, setToolsMax] = useState<number | null>(null);
+  useEffect(() => {
+    try {
+      const saved = Number(localStorage.getItem(TOOLS_HEIGHT_KEY));
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time hydration from browser storage
+      if (saved >= MIN_TOOLS_HEIGHT) setToolsMax(saved);
+    } catch {}
+  }, []);
+
+  const handleSplitResizeStart = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    const startY = e.clientY;
+    // start from what is on screen (the tools may be shorter than their limit)
+    const startH = toolsRef.current?.clientHeight ?? 0;
+    const total = splitRef.current?.clientHeight ?? 0;
+    const clamp = (h: number) =>
+      Math.round(Math.max(MIN_TOOLS_HEIGHT, total > 0 ? Math.min(total - MIN_LAYERS_HEIGHT, h) : h));
+    let last = startH;
+    document.body.style.cursor = 'row-resize';
+    document.body.style.userSelect = 'none';
+    const onMove = (ev: MouseEvent) => {
+      last = clamp(startH + (ev.clientY - startY));
+      setToolsMax(last);
+    };
+    const onUp = () => {
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      try {
+        localStorage.setItem(TOOLS_HEIGHT_KEY, String(last));
+      } catch {}
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  }, []);
+
+  const resetSplit = () => {
+    setToolsMax(null);
+    try {
+      localStorage.removeItem(TOOLS_HEIGHT_KEY);
+    } catch {}
+  };
 
   const selectTab = (t: SidebarTab) => {
     if (collapsed) onToggleCollapse?.();
@@ -98,9 +152,30 @@ export function LeftSidebar({ width, collapsed = false, onToggleCollapse }: Left
           </div>
 
           {activeTab === 'elements' && (
-            <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-              <AddElementsPanel />
-              <LayersStackPanel />
+            <div ref={splitRef} className="flex-1 flex flex-col min-h-0 overflow-hidden">
+              <div
+                ref={toolsRef}
+                className="shrink min-h-0 overflow-y-auto"
+                style={{ flex: '0 1 auto', maxHeight: toolsMax ?? '55%' }}
+              >
+                <AddElementsPanel />
+              </div>
+
+              {/* Horizontal resizer: Create tools <-> Scene Layers */}
+              <div
+                onMouseDown={handleSplitResizeStart}
+                onDoubleClick={resetSplit}
+                role="separator"
+                aria-orientation="horizontal"
+                title="Drag to resize the layers list · double-click to reset"
+                className="h-2 -mt-1 -mb-1 z-10 cursor-row-resize group relative flex items-center justify-center shrink-0 hover:bg-purple-500/20 active:bg-purple-500/30 transition-colors"
+              >
+                <div className="h-[1px] w-full bg-[var(--mfx-border)] group-hover:bg-purple-400 group-active:bg-purple-400 transition-colors" />
+              </div>
+
+              <div className="flex-1 flex flex-col overflow-hidden" style={{ minHeight: MIN_LAYERS_HEIGHT }}>
+                <LayersStackPanel />
+              </div>
             </div>
           )}
 

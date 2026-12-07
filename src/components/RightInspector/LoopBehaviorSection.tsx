@@ -3,7 +3,8 @@
 import React from 'react';
 import { Repeat, Diamond } from 'lucide-react';
 import { useMotion } from '@/context/MotionContext';
-import { EasingType, LoopBehavior } from '@/types/motion';
+import { AnimatableProp, EasingType, LoopBehavior } from '@/types/motion';
+import { getInterpolatedValue, hasKeyframeAtTime } from '@/modules/keyframes/evaluator';
 import { EASING_OPTIONS } from '@/modules/easing/easings';
 import { InspectorSection, SliderRow, SelectRow } from './ui';
 
@@ -24,9 +25,18 @@ const LOOPS: { id: LoopBehavior; label: string; emoji: string }[] = [
 
 /** Ambient looping motion with zero keyframes — layered on top of everything else. */
 export function LoopBehaviorSection() {
-  const { selectedLayer, updateLayer } = useMotion();
+  const { selectedLayer, updateLayer, currentTime, setAnimPropValue, toggleKeyframe, isAutoKeyframe } = useMotion();
   if (!selectedLayer || selectedLayer.type === 'audio') return null;
   const cur = selectedLayer.loopBehavior ?? 'none';
+  const L = selectedLayer;
+
+  // Speed and strength are keyframable: show the value at the playhead and key it when animated.
+  const animated = (prop: AnimatableProp) => Boolean(L.keyframes?.[prop]?.length);
+  const valueAt = (prop: AnimatableProp) => getInterpolatedValue(L, prop, currentTime);
+  const change = (prop: 'loopSpeed' | 'loopAmount', v: number) => {
+    if (animated(prop) || isAutoKeyframe) setAnimPropValue(L.id, prop, v);
+    else updateLayer(L.id, { [prop]: v });
+  };
 
   return (
     <InspectorSection
@@ -63,22 +73,27 @@ export function LoopBehaviorSection() {
         <>
           <SliderRow
             label="Speed"
-            value={selectedLayer.loopSpeed ?? 1}
-            min={0.1}
+            value={valueAt('loopSpeed')}
+            min={animated('loopSpeed') ? 0 : 0.1}
             max={6}
             step={0.05}
             unit="/s"
-            hint="Cycles per second"
-            onChange={(v) => updateLayer(selectedLayer.id, { loopSpeed: v })}
+            hint="Cycles per second. Click the diamond to keyframe it (e.g. ramp from 0 to speed up, or back to 0 to stop)."
+            keyframed={hasKeyframeAtTime(L, 'loopSpeed', currentTime)}
+            onToggleKeyframe={() => toggleKeyframe(L.id, 'loopSpeed')}
+            onChange={(v) => change('loopSpeed', v)}
           />
           <SliderRow
             label={cur === 'spin' ? 'Direction (± = CW/CCW)' : 'Strength'}
-            value={selectedLayer.loopAmount ?? 100}
-            min={cur === 'spin' ? -100 : 0}
+            value={valueAt('loopAmount')}
+            min={cur === 'spin' || cur === 'orbit' ? -300 : 0}
             max={300}
             step={5}
             unit="%"
-            onChange={(v) => updateLayer(selectedLayer.id, { loopAmount: v })}
+            hint={`${cur === 'spin' || cur === 'orbit' ? 'Negative reverses the direction. ' : ''}Click the diamond to keyframe it.`}
+            keyframed={hasKeyframeAtTime(L, 'loopAmount', currentTime)}
+            onToggleKeyframe={() => toggleKeyframe(L.id, 'loopAmount')}
+            onChange={(v) => change('loopAmount', v)}
           />
         </>
       )}
@@ -93,6 +108,8 @@ const PROP_LABELS: Record<string, string> = {
   scaleY: 'Scale Y',
   rotation: 'Rotation',
   opacity: 'Opacity',
+  loopSpeed: 'Loop Speed',
+  loopAmount: 'Loop Strength',
 };
 
 /** Edit the easing / time / value of the keyframe currently selected in the timeline. */

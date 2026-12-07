@@ -9,6 +9,7 @@ import { renderButtonShape } from './button';
 import { renderCursorShape } from './cursor';
 import { renderGraphShape } from './graph';
 import { renderParticlesShape } from './particles';
+import { renderTimerShape } from './timer';
 import { resolveColorOrGradient } from './gradients';
 
 /**
@@ -206,6 +207,13 @@ export function renderShapeLayer(
   }
   if (shape === 'particles') {
     renderParticlesShape(ctx, layer, time, tr);
+    return;
+  }
+  if (shape === 'timer') {
+    ctx.save();
+    ctx.scale(sx, sy);
+    renderTimerShape(ctx, layer, time);
+    ctx.restore();
     return;
   }
 

@@ -83,10 +83,33 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
 };
 
 export class ProviderError extends Error {
-  constructor(message: string, public status?: number) {
+  /**
+   * @param modelIssue true when the failure is tied to this model (unknown/unsupported model,
+   *   refusal, output cap) so another model may well succeed with the same key.
+   */
+  constructor(message: string, public status?: number, public modelIssue = false) {
     super(message);
     this.name = 'ProviderError';
   }
+}
+
+/**
+ * Whether a failed request is worth retrying on a different model.
+ * Yes: unknown/unsupported model, overloaded or failing servers, per-model rate limits, refusals, output cap.
+ * No: bad key, network/CORS (affects every model), cancellation, other request errors.
+ */
+export function canTryAnotherModel(err: unknown): boolean {
+  if (!(err instanceof ProviderError)) return false;
+  if (err.modelIssue) return true;
+  const s = err.status;
+  return s === 404 || s === 408 || s === 429 || (s !== undefined && s >= 500);
+}
+
+/** A model the key can use, as shown in the picker. */
+export interface ModelOption {
+  id: string;
+  /** human name when the provider gives one, else the id */
+  label: string;
 }
 
 const trimSlash = (u: string) => u.replace(/\/+$/, '');
@@ -107,7 +130,9 @@ async function readError(res: Response, provider: string): Promise<ProviderError
         : res.status === 404
           ? ' — unknown model or endpoint.'
           : '';
-  return new ProviderError(`${provider} error ${res.status}: ${detail}${hint}`, res.status);
+  // e.g. OpenAI: 400 "The model `x` does not exist" / "not supported in v1/chat/completions"
+  const modelIssue = res.status === 400 && /model/i.test(detail);
+  return new ProviderError(`${provider} error ${res.status}: ${detail}${hint}`, res.status, modelIssue);
 }
 
 async function safeFetch(url: string, init: RequestInit, provider: string): Promise<Response> {
@@ -173,11 +198,15 @@ async function generateClaude(req: GenerateRequest): Promise<string> {
     });
     const message = await stream.finalMessage();
     if (message.stop_reason === 'refusal') {
-      throw new ProviderError('Claude declined this request. Try rephrasing the prompt.');
+      throw new ProviderError('Claude declined this request. Try rephrasing the prompt.', undefined, true);
     }
     return message.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
   } catch (error) {
+    if (error instanceof ProviderError) throw error;
     if (error instanceof Anthropic.AuthenticationError) throw new ProviderError('Claude: invalid API key.', 401);
+    if (error instanceof Anthropic.BadRequestError && /model/i.test(error.message)) {
+      throw new ProviderError(`Claude error 400: ${error.message}`, 400, true);
+    }
     if (error instanceof Anthropic.NotFoundError) throw new ProviderError(`Claude: unknown model "${req.model}".`, 404);
     if (error instanceof Anthropic.RateLimitError) throw new ProviderError('Claude: rate limited or out of credit — try again shortly.', 429);
     if (error instanceof Anthropic.APIConnectionError) {
@@ -275,9 +304,9 @@ async function generateOpenAICompatible(req: GenerateRequest, provider: Provider
     }
     if (choice.finish_reason) finish = choice.finish_reason;
   }
-  if (refusal) throw new ProviderError(`${provider.label} declined: ${refusal}`);
+  if (refusal) throw new ProviderError(`${provider.label} declined: ${refusal}`, undefined, true);
   if (finish === 'length') {
-    throw new ProviderError(`${provider.label} ran out of output tokens. Ask for a simpler scene or pick a larger model.`);
+    throw new ProviderError(`${provider.label} ran out of output tokens. Ask for a simpler scene or pick a larger model.`, undefined, true);
   }
   return text;
 }
@@ -335,8 +364,8 @@ async function generateGemini(req: GenerateRequest): Promise<string> {
     });
     if (cand.finishReason) finish = cand.finishReason;
   }
-  if (!gotCandidate) throw new ProviderError(`Gemini returned no result${blocked ? ` (blocked: ${blocked})` : ''}.`);
-  if (finish === 'MAX_TOKENS') throw new ProviderError('Gemini ran out of output tokens. Ask for a simpler scene.');
+  if (!gotCandidate) throw new ProviderError(`Gemini returned no result${blocked ? ` (blocked: ${blocked})` : ''}.`, undefined, true);
+  if (finish === 'MAX_TOKENS') throw new ProviderError('Gemini ran out of output tokens. Ask for a simpler scene.', undefined, true);
   return text;
 }
 
@@ -354,31 +383,70 @@ export function generate(provider: ProviderId, req: GenerateRequest): Promise<st
   }
 }
 
-/** Live model list for the key, so users are never stuck with a stale default. */
-export async function listModels(provider: ProviderId, apiKey: string, baseUrl?: string): Promise<string[]> {
+/** OpenAI lists every model on the account; keep the ones that work with chat completions. */
+const OPENAI_CHAT = /^(gpt-|o\d|chatgpt-)/;
+const OPENAI_NOT_CHAT = /(embedding|whisper|tts|dall-e|image|audio|realtime|transcribe|moderation|search|instruct|codex|computer-use|deep-research)/;
+/** Gemini models that generate content but not text scenes. */
+const GEMINI_NOT_TEXT = /(embedding|aqa|tts|image|imagen|veo|live|native-audio)/;
+
+/** Live model list for the key, so users only see (and fall back to) models they can actually call. */
+export async function listModels(provider: ProviderId, apiKey: string, baseUrl?: string): Promise<ModelOption[]> {
   const info = PROVIDERS[provider];
   if (provider === 'anthropic') {
     const client = claudeClient(apiKey, baseUrl);
-    const ids: string[] = [];
+    const out: ModelOption[] = [];
     try {
-      for await (const m of client.models.list()) ids.push(m.id);
+      for await (const m of client.models.list()) out.push({ id: m.id, label: m.display_name || m.id });
     } catch (error) {
+      if (error instanceof Anthropic.AuthenticationError) throw new ProviderError('Claude: invalid API key.', 401);
+      if (error instanceof Anthropic.APIConnectionError) {
+        throw new ProviderError('Could not reach Claude from the browser (network). Check your connection or proxy base URL.');
+      }
       if (error instanceof Anthropic.APIError) throw new ProviderError(`Claude error ${error.status}: ${error.message}`, error.status);
       throw error;
     }
-    return ids;
+    return out;
   }
   const base = trimSlash(baseUrl || info.defaultBaseUrl);
   if (provider === 'gemini') {
-    const res = await safeFetch(`${base}/models?pageSize=200`, { headers: { 'x-goog-api-key': apiKey } }, info.label);
+    const res = await safeFetch(`${base}/models?pageSize=1000`, { headers: { 'x-goog-api-key': apiKey } }, info.label);
     if (!res.ok) throw await readError(res, info.label);
     const data = await res.json();
-    return (data?.models || [])
+    const all: ModelOption[] = (data?.models || [])
       .filter((m: { supportedGenerationMethods?: string[] }) => m.supportedGenerationMethods?.includes('generateContent'))
-      .map((m: { name: string }) => m.name.replace(/^models\//, ''));
+      .map((m: { name: string; displayName?: string }) => {
+        const id = m.name.replace(/^models\//, '');
+        return { id, label: m.displayName || id };
+      });
+    const text = all.filter((m) => !GEMINI_NOT_TEXT.test(m.id));
+    return text.length ? text : all;
   }
   const res = await safeFetch(`${base}/models`, { headers: { Authorization: `Bearer ${apiKey}` } }, info.label);
   if (!res.ok) throw await readError(res, info.label);
   const data = await res.json();
-  return (data?.data || []).map((m: { id: string }) => m.id).sort();
+  const all = ((data?.data || []) as { id: string; created?: number }[])
+    .slice()
+    .sort((a, b) => (b.created ?? 0) - (a.created ?? 0) || a.id.localeCompare(b.id));
+  const chat = provider === 'openai' ? all.filter((m) => OPENAI_CHAT.test(m.id) && !OPENAI_NOT_CHAT.test(m.id)) : all;
+  // a custom proxy may name models differently: never filter the list down to nothing
+  return (chat.length ? chat : all).map((m) => ({ id: m.id, label: m.id }));
+}
+
+/** Recommended models first (in our order), then the rest as the provider listed them. */
+export function rankModels(provider: ProviderId, models: ModelOption[]): ModelOption[] {
+  const rec = PROVIDERS[provider].suggestedModels;
+  const picked = rec.map((id) => models.find((m) => m.id === id)).filter((m): m is ModelOption => !!m);
+  return [...picked, ...models.filter((m) => !rec.includes(m.id))];
+}
+
+/** How many other models to try after the chosen one fails. */
+export const MAX_FALLBACK_MODELS = 2;
+
+/**
+ * Models to try, in order, if `selected` fails: recommended models the key can use first,
+ * then other available ones. Uses the recommended list when the live list is unknown.
+ */
+export function fallbackModels(provider: ProviderId, selected: string, available?: ModelOption[]): string[] {
+  const pool = available?.length ? rankModels(provider, available).map((m) => m.id) : PROVIDERS[provider].suggestedModels;
+  return pool.filter((id) => id !== selected).slice(0, MAX_FALLBACK_MODELS);
 }

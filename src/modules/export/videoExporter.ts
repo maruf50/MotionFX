@@ -151,8 +151,8 @@ export class VideoExporter {
     }
 
     try {
-      // Ensure all Google Fonts used by text layers are loaded before rendering frames
-      const textLayers = layers.filter((l) => l.type === 'text' && l.fontFamily);
+      // Ensure all Google Fonts used by text and timer layers are loaded before rendering frames
+      const textLayers = layers.filter((l) => (l.type === 'text' || l.shapeType === 'timer') && l.fontFamily);
       await Promise.all(textLayers.map((l) => loadGoogleFont(l.fontFamily!)));
       if (typeof document !== 'undefined' && 'fonts' in document) {
         await document.fonts.ready;

@@ -1,10 +1,10 @@
-import { ChatTurn, ProviderEvent, ProviderId, generate } from './providers';
+import { ChatTurn, ProviderEvent, ProviderId, canTryAnotherModel, generate } from './providers';
 import { SYSTEM_PROMPT, buildRepairMessage, buildUserMessage } from './prompt';
 import { extractJson, validateScene } from './validate';
 import { BuiltScene, buildScene } from './sceneBuilder';
 
-export { PROVIDERS, listModels, ProviderError } from './providers';
-export type { ProviderId } from './providers';
+export { PROVIDERS, listModels, rankModels, fallbackModels, canTryAnotherModel, ProviderError } from './providers';
+export type { ProviderId, ModelOption } from './providers';
 export type { BuiltScene } from './sceneBuilder';
 
 export type GenStage = 'connecting' | 'thinking' | 'writing' | 'checking' | 'repairing' | 'building' | 'done';
@@ -19,12 +19,23 @@ export interface GenProgress {
   thinkingChars: number;
   /** best-effort overall progress, 0..100 (never goes backwards) */
   percent: number;
+  /** the model currently answering */
+  model: string;
+  /** models that failed before this one, with why */
+  skipped: SkippedModel[];
+}
+
+export interface SkippedModel {
+  model: string;
+  reason: string;
 }
 
 export interface GenerateSceneOptions {
   provider: ProviderId;
   apiKey: string;
   model: string;
+  /** tried in order when `model` fails with an error another model may not have (see canTryAnotherModel) */
+  fallbackModels?: string[];
   baseUrl?: string;
   prompt: string;
   duration?: number;
@@ -37,6 +48,10 @@ export interface GenerateSceneResult {
   scene: BuiltScene;
   warnings: string[];
   attempts: number;
+  /** the model that produced the scene */
+  model: string;
+  /** models that failed first */
+  skipped: SkippedModel[];
 }
 
 const MAX_ATTEMPTS = 2;
@@ -70,10 +85,21 @@ export async function generateScene(opts: GenerateSceneOptions): Promise<Generat
   const messages: ChatTurn[] = [{ role: 'user', content: buildUserMessage(opts.prompt, { duration: opts.duration, aspect: opts.aspect }) }];
   let lastErrors: string[] = [];
   let last = 0;
+  const candidates = [opts.model, ...(opts.fallbackModels ?? []).filter((m) => m && m !== opts.model)];
+  let modelIdx = 0;
+  const skipped: SkippedModel[] = [];
 
   const report = (stage: GenStage, attempt: number, chars = 0, thinkingChars = 0) => {
     last = Math.max(last, estimate(stage, attempt, chars));
-    opts.onProgress?.({ stage, attempt, chars, thinkingChars, percent: Math.round(last) });
+    opts.onProgress?.({
+      stage,
+      attempt,
+      chars,
+      thinkingChars,
+      percent: Math.round(last),
+      model: candidates[modelIdx],
+      skipped: [...skipped],
+    });
   };
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
@@ -92,15 +118,31 @@ export async function generateScene(opts: GenerateSceneOptions): Promise<Generat
       }
     };
 
-    const text = await generate(opts.provider, {
-      apiKey: opts.apiKey,
-      model: opts.model,
-      baseUrl: opts.baseUrl,
-      system: SYSTEM_PROMPT,
-      messages,
-      signal: opts.signal,
-      onEvent,
-    });
+    // Ask the current model; if it fails in a way another model may not, move down the list.
+    // The model that answers stays in use for the automatic-fix round-trip.
+    let text = '';
+    for (;;) {
+      try {
+        text = await generate(opts.provider, {
+          apiKey: opts.apiKey,
+          model: candidates[modelIdx],
+          baseUrl: opts.baseUrl,
+          system: SYSTEM_PROMPT,
+          messages,
+          signal: opts.signal,
+          onEvent,
+        });
+        break;
+      } catch (err) {
+        if (opts.signal?.aborted || !canTryAnotherModel(err)) throw withSkipped(err, skipped);
+        skipped.push({ model: candidates[modelIdx], reason: (err as Error).message });
+        if (modelIdx + 1 >= candidates.length) throw allFailed(skipped);
+        modelIdx++;
+        chars = 0;
+        thinkingChars = 0;
+        report(attempt === 1 ? 'connecting' : 'repairing', attempt);
+      }
+    }
 
     report('checking', attempt, text.length, thinkingChars);
     let parsed: unknown;
@@ -117,10 +159,23 @@ export async function generateScene(opts: GenerateSceneOptions): Promise<Generat
       report('building', attempt, text.length, thinkingChars);
       const scene = buildScene(result.scene);
       report('done', attempt, text.length, thinkingChars);
-      return { scene, warnings: result.warnings, attempts: attempt };
+      return { scene, warnings: result.warnings, attempts: attempt, model: candidates[modelIdx], skipped };
     }
     lastErrors = result.errors;
     messages.push({ role: 'assistant', content: text.slice(0, 20000) }, { role: 'user', content: buildRepairMessage(lastErrors) });
   }
   throw new Error(`The AI reply could not be turned into a scene: ${lastErrors.join(' ')}`);
+}
+
+/** Every model in the list failed: say what happened to each. */
+function allFailed(skipped: SkippedModel[]): Error {
+  if (skipped.length === 1) return new Error(skipped[0].reason);
+  return new Error(`All ${skipped.length} models failed. ${skipped.map((s) => `${s.model}: ${s.reason}`).join(' · ')}`);
+}
+
+/** A non-retryable error after some models were already skipped: mention them so the message is not misleading. */
+function withSkipped(err: unknown, skipped: SkippedModel[]): unknown {
+  if (!skipped.length || !(err instanceof Error) || err.name === 'AbortError') return err;
+  err.message = `${err.message} (after ${skipped.map((s) => s.model).join(', ')} failed)`;
+  return err;
 }

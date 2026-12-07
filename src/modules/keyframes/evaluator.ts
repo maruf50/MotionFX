@@ -59,6 +59,12 @@ export function getInterpolatedValue(layer: Layer, prop: AnimatableProp, t: numb
     if (prop === 'audioPitch') {
       return (layer.audioPitch as number | undefined) ?? 1.0;
     }
+    if (prop === 'loopSpeed') {
+      return (layer.loopSpeed as number | undefined) ?? 1;
+    }
+    if (prop === 'loopAmount') {
+      return (layer.loopAmount as number | undefined) ?? 100;
+    }
     return (layer[prop] as number | undefined) ?? 0;
   }
   if (kfs.length === 1 || t <= kfs[0].time) return kfs[0].value;
@@ -210,10 +216,13 @@ export function getLayerTransformAtTime(layer: Layer, t: number): TransformState
   // 4. Looping behaviours (pulse, float, spin, ...) — ambient motion with zero keyframes
   const loop = layer.loopBehavior;
   if (loop && loop !== 'none') {
-    const spd = Math.max(0.05, layer.loopSpeed ?? 1);
-    const a = Math.max(0, layer.loopAmount ?? 100) / 100;
-    const lt = Math.max(0, t - start);
-    const ph = lt * spd * Math.PI * 2; // radians
+    // Strength may be keyframed; negative reverses spin / orbit direction
+    const rawAmount = getInterpolatedValue(layer, 'loopAmount', t) / 100;
+    const a = Math.abs(rawAmount);
+    const dir = rawAmount < 0 ? -1 : 1;
+    // Cycles completed so far: speed integrated over time, so keyframed speed changes stay smooth
+    const cycles = loopCycles(layer, start, t);
+    const ph = cycles * Math.PI * 2; // radians
     switch (loop) {
       case 'pulse': {
         const k = 1 + Math.sin(ph) * 0.08 * a;
@@ -233,7 +242,7 @@ export function getLayerTransformAtTime(layer: Layer, t: number): TransformState
         rotation += Math.sin(ph * 0.5) * 2 * a;
         break;
       case 'spin':
-        rotation += lt * spd * 360 * (a === 0 ? 0 : Math.sign(a));
+        rotation += cycles * 360 * (a === 0 ? 0 : dir);
         break;
       case 'swing':
         rotation += Math.sin(ph) * 14 * a;
@@ -248,13 +257,13 @@ export function getLayerTransformAtTime(layer: Layer, t: number): TransformState
         break;
       case 'orbit':
         x += Math.cos(ph) * 24 * a;
-        y += Math.sin(ph) * 24 * a;
+        y += Math.sin(ph * dir) * 24 * a;
         break;
       case 'blink':
         opacity *= Math.sin(ph) > -0.6 ? 1 : 1 - Math.min(1, a);
         break;
       case 'heartbeat': {
-        const c = (lt * spd) % 1;
+        const c = cycles % 1;
         const beat = (x0: number) => Math.max(0, 1 - Math.abs(c - x0) / 0.08);
         const k = 1 + (beat(0.1) * 0.12 + beat(0.3) * 0.08) * a;
         scaleX *= k;
@@ -541,4 +550,44 @@ export function rebaseLayerTransform(
     opacity: round((layer.opacity ?? 1) * opF),
     keyframes,
   };
+}
+
+/* ---------------- Loop behaviour timing ---------------- */
+
+const SPEED_STEP = 1 / 120;
+/** Running total of cycles for keyframed loop speed, cached per keyframe list (keyframe edits replace the array). */
+const speedTables = new WeakMap<Keyframe[], { key: string; cum: Float64Array; tEnd: number }>();
+
+/**
+ * Loop cycles completed between the layer start and `t`. A constant speed is just elapsed × speed;
+ * a keyframed speed is integrated, so slowing down or speeding up never makes the motion jump.
+ */
+export function loopCycles(layer: Layer, start: number, t: number): number {
+  const lt = Math.max(0, t - start);
+  const kfs = layer.keyframes?.loopSpeed;
+  if (!kfs || kfs.length === 0) return lt * Math.max(0.05, layer.loopSpeed ?? 1);
+
+  const speedAt = (tt: number) => Math.max(0, getInterpolatedValue(layer, 'loopSpeed', tt));
+  const key = `${start}|${layer.easing}`;
+  let table = speedTables.get(kfs);
+  if (!table || table.key !== key) {
+    // integrate up to the last keyframe; after it the speed is constant
+    const tEnd = Math.max(start, kfs[kfs.length - 1].time);
+    const n = Math.max(1, Math.ceil((tEnd - start) / SPEED_STEP));
+    const cum = new Float64Array(n + 1);
+    let prev = speedAt(start);
+    for (let i = 1; i <= n; i++) {
+      const cur = speedAt(start + i * SPEED_STEP);
+      cum[i] = cum[i - 1] + ((prev + cur) / 2) * SPEED_STEP;
+      prev = cur;
+    }
+    table = { key, cum, tEnd: start + n * SPEED_STEP };
+    speedTables.set(kfs, table);
+  }
+  const { cum, tEnd } = table;
+  const n = cum.length - 1;
+  if (start + lt >= tEnd) return cum[n] + (start + lt - tEnd) * speedAt(tEnd);
+  const pos = lt / SPEED_STEP;
+  const i = Math.floor(pos);
+  return cum[i] + (cum[i + 1] - cum[i]) * (pos - i);
 }

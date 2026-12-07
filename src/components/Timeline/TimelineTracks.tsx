@@ -31,6 +31,8 @@ const PROP_META: Record<
   graphProgress: { label: 'Graph Progress', unit: '%', color: '#10b981', format: (v) => `${Math.round(v)}%` },
   audioVolume: { label: 'Audio Volume', unit: '%', color: '#ec4899', format: (v) => `${Math.round(v)}%` },
   audioPitch: { label: 'Audio Pitch', unit: 'x', color: '#f472b6', format: (v) => `${v.toFixed(2)}x` },
+  loopSpeed: { label: 'Loop Speed', unit: '/s', color: '#22d3ee', format: (v) => `${v.toFixed(2)}/s` },
+  loopAmount: { label: 'Loop Strength', unit: '%', color: '#67e8f9', format: (v) => `${Math.round(v)}%` },
 };
 
 interface DraggingItem {

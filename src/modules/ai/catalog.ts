@@ -34,6 +34,10 @@ import type {
   PathDrawType,
   ShapeType,
   SoundEffectType,
+  TimerDigitAnim,
+  TimerFormat,
+  TimerMode,
+  TimerStyle,
   TextAlign,
   TextEffect,
   AnimatableProp,
@@ -55,7 +59,7 @@ export type FieldSpec =
 
 export const SHAPE_KINDS = [
   'rect', 'circle', 'star', 'polygon', 'pill', 'line', 'bar', 'branching', 'pathFollower',
-  'array', 'card', 'pathDraw', 'button', 'cursor', 'graph', 'particles',
+  'array', 'card', 'pathDraw', 'button', 'cursor', 'graph', 'particles', 'timer',
 ] as const satisfies readonly ShapeType[];
 export type ShapeKind = (typeof SHAPE_KINDS)[number];
 export const LAYER_KINDS = ['text', ...SHAPE_KINDS, 'group', 'sound'] as const;
@@ -117,6 +121,8 @@ export const KEYFRAME_PROPS: Record<AnimatableProp, { min: number; max: number; 
   graphProgress: { min: 0, max: 100, note: 'chart reveal %' },
   audioVolume: { min: 0, max: 100, note: 'sound volume' },
   audioPitch: { min: 0.5, max: 2, note: 'sound pitch' },
+  loopSpeed: { min: 0, max: 6, note: 'loopBehavior cycles per second (0 = paused)' },
+  loopAmount: { min: -300, max: 300, note: 'loopBehavior strength %; negative reverses spin/orbit' },
 };
 
 /* ---------------- Field groups ---------------- */
@@ -159,7 +165,7 @@ export const FIELD_GROUPS: FieldGroup[] = [
     fields: {
       loopBehavior: e(LOOPS, 'continuous idle motion on top of keyframes'),
       loopSpeed: n(0.1, 6, 'cycles per second'),
-      loopAmount: n(0, 300, 'strength %'),
+      loopAmount: n(-300, 300, 'strength %; negative reverses spin/orbit direction'),
       wiggleEnabled: b(),
       wiggleAmount: n(0, 200, 'px'),
       wiggleRotation: n(0, 90, 'deg'),
@@ -322,6 +328,23 @@ export const FIELD_GROUPS: FieldGroup[] = [
       particleSizeVariance: n(0, 1), particleSpeed: n(0.1, 5), particleGravity: n(-2, 3), particleSpread: n(10, 360),
       particleLifetime: n(0.3, 8), particleLoop: b(), particleInterval: n(0.1, 10), particleSpin: b(),
       particleFade: b(), particleGlow: b(),
+    },
+  },
+  {
+    title: 'Timer / countdown (kind "timer"; counts from the layer start, size comes from timerFontSize)',
+    kinds: ['timer'],
+    fields: {
+      timerMode: e(['countdown', 'countup'] as const satisfies readonly TimerMode[]),
+      timerStart: n(0, 864000, 'seconds shown when the layer starts'),
+      timerEnd: n(0, 864000, 'seconds where it stops (count-up: 0 = never)'),
+      timerSpeed: n(0.01, 1000, 'timer seconds per real second; use >1 to fit a long countdown into a short clip'),
+      timerFormat: e(['auto', 'ss', 'mm:ss', 'hh:mm:ss', 'dd:hh:mm:ss'] as const satisfies readonly TimerFormat[]),
+      timerShowMs: b(), timerShowLabels: b(),
+      timerStyle: e(['plain', 'cards', 'flip', 'ring'] as const satisfies readonly TimerStyle[]),
+      timerDigitAnim: e(['none', 'roll', 'pop'] as const satisfies readonly TimerDigitAnim[]),
+      fontFamily: e(FONT_NAMES), fontWeight: i(100, 900),
+      timerFontSize: n(8, 240), timerColor: c(), timerLabelColor: c(), timerCardColor: c(), timerRingColor: c(),
+      timerTrackColor: c(), timerRingThickness: n(1, 40), timerWarnAt: n(0, 600), timerWarnColor: c(), timerEndBlink: b(),
     },
   },
   {
