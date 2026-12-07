@@ -204,6 +204,44 @@ export async function prepareVideosForExport(layers: Layer[], startTime = 0, tim
   );
 }
 
+/**
+ * Frame-exact export: pauses every video and seeks each one that is on screen at `time` to its exact
+ * source frame, resolving once the new frames can be drawn. Clips whose frame is already right are skipped.
+ */
+export async function seekVideoLayersExact(layers: Layer[], time: number, timeoutMs = 5000): Promise<void> {
+  const waits: Promise<void>[] = [];
+  for (const layer of layers) {
+    if (layer.type !== 'video') continue;
+    const entry = getEntry(layer);
+    if (!entry || entry.status === 'missing' || entry.status === 'error') continue;
+    const el = entry.el;
+    if (!el.paused) el.pause();
+    if (el.readyState < 1 || !isActiveAt(layer, time)) continue;
+    const target = videoSourceTime(layer, time, el.duration);
+    if (Math.abs(el.currentTime - target) < 1e-4 && !el.seeking && el.readyState >= 2) continue;
+    waits.push(
+      new Promise<void>((resolve) => {
+        const finish = () => {
+          window.clearTimeout(timer);
+          el.removeEventListener('seeked', onSeeked);
+          el.removeEventListener('error', finish);
+          resolve();
+        };
+        // a seek can land before the frame is decoded: wait for data too
+        const onSeeked = () => {
+          if (el.readyState >= 2) finish();
+          else el.addEventListener('loadeddata', finish, { once: true });
+        };
+        const timer = window.setTimeout(finish, timeoutMs);
+        el.addEventListener('seeked', onSeeked);
+        el.addEventListener('error', finish, { once: true });
+        el.currentTime = target;
+      })
+    );
+  }
+  if (waits.length) await Promise.all(waits);
+}
+
 /** Sends the sound of the given video layers to an extra destination (e.g. the export recorder). Returns an undo. */
 export function connectVideoAudio(layers: Layer[], destination: AudioNode): () => void {
   const connected: GainNode[] = [];

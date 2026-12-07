@@ -2,9 +2,11 @@ import { Layer, GraphDataItem } from '@/types/motion';
 import { getInterpolatedValue } from '../keyframes/evaluator';
 import { resolveColorOrGradient } from './gradients';
 
-// Font scale for the graph currently being rendered (renderers are synchronous)
+// Font scale and unit scale for the graph currently being rendered (renderers are synchronous).
+// U multiplies every built-in pixel size, so a chart keeps its proportions when the resolution changes.
 let FS = 1;
-const px = (n: number) => Math.max(7, Math.round(n * FS));
+let U = 1;
+const px = (n: number) => Math.max(7 * U, Math.round(n * FS * 10) / 10);
 
 const DEFAULT_PALETTE = ['#6366f1', '#8b5cf6', '#ec4899', '#3b82f6', '#10b981', '#f59e0b', '#06b6d4'];
 
@@ -20,7 +22,8 @@ export function renderGraphShape(
   const w = Math.max(40, layer.width || 320);
   const h = Math.max(40, layer.height || 220);
   // Text scales with the chart's size (and an optional user multiplier) so labels are never tiny
-  FS = Math.max(0.9, Math.min(w, h) / 190) * (layer.graphFontScale ?? 1);
+  U = layer.unitScale ?? 1;
+  FS = Math.max(0.9 * U, Math.min(w, h) / 190) * (layer.graphFontScale ?? 1);
 
   const rawProgress = getInterpolatedValue(layer, 'graphProgress', time);
   const progress = Math.max(0, Math.min(100, rawProgress)) / 100; // 0.0 to 1.0
@@ -91,10 +94,10 @@ export function renderGraphShape(
 
   // Common bounds for 2D cartesian plots (Column, Bar, Line, Area, Combo)
   const isHorizontalBar = graphType === 'bar';
-  const padLeft = isHorizontalBar ? 46 : 38;
-  const padBottom = isHorizontalBar ? 22 : 30;
-  const padTop = 22;
-  const padRight = 18;
+  const padLeft = (isHorizontalBar ? 46 : 38) * U;
+  const padBottom = (isHorizontalBar ? 22 : 30) * U;
+  const padTop = 22 * U;
+  const padRight = 18 * U;
 
   const left = -w / 2 + padLeft;
   const right = w / 2 - padRight;
@@ -110,8 +113,8 @@ export function renderGraphShape(
   if (showGrid) {
     ctx.save();
     ctx.strokeStyle = gridColor;
-    ctx.lineWidth = 1;
-    ctx.setLineDash([3, 3]);
+    ctx.lineWidth = 1 * U;
+    ctx.setLineDash([3 * U, 3 * U]);
 
     const gridSteps = 4;
     for (let i = 0; i <= gridSteps; i++) {
@@ -138,7 +141,7 @@ export function renderGraphShape(
   if (showAxes) {
     ctx.save();
     ctx.strokeStyle = axisColor;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.5 * U;
     ctx.beginPath();
     ctx.moveTo(left, top);
     ctx.lineTo(left, bottom);
@@ -266,7 +269,7 @@ function renderColumnGraph(
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
       const animVal = Math.round(d.value * progress);
-      ctx.fillText(`${animVal}`, x + colW / 2, y - 3);
+      ctx.fillText(`${animVal}`, x + colW / 2, y - 3 * U);
       ctx.restore();
     }
 
@@ -277,7 +280,7 @@ function renderColumnGraph(
       ctx.font = `500 ${px(10)}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
-      ctx.fillText(d.label, x + colW / 2, bottom + 6);
+      ctx.fillText(d.label, x + colW / 2, bottom + 6 * U);
       ctx.restore();
     }
   });
@@ -326,7 +329,7 @@ function renderBarGraph(
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       const animVal = Math.round(d.value * progress);
-      ctx.fillText(`${animVal}`, left + currentW + 5, y + barH / 2);
+      ctx.fillText(`${animVal}`, left + currentW + 5 * U, y + barH / 2);
       ctx.restore();
     }
 
@@ -337,7 +340,7 @@ function renderBarGraph(
       ctx.font = `500 ${px(10)}px sans-serif`;
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
-      ctx.fillText(d.label, left - 6, y + barH / 2);
+      ctx.fillText(d.label, left - 6 * U, y + barH / 2);
       ctx.restore();
     }
   });
@@ -382,7 +385,7 @@ function renderLineAreaGraph(
   if (points.length > 1 && progress > 0.001) {
     ctx.save();
     ctx.beginPath();
-    ctx.rect(left - 4, top - 20, Math.max(0, currentX - left + 6), plotH + 40);
+    ctx.rect(left - 4 * U, top - 20 * U, Math.max(0, currentX - left + 6 * U), plotH + 40 * U);
     ctx.clip();
 
     // Area under curve with gradient fill
@@ -457,10 +460,10 @@ function renderLineAreaGraph(
   // Draw Dots and Values as line progresses across X
   points.forEach((pt) => {
     const dotColor = pt.item.color || primaryColor;
-    const isReached = currentX >= pt.x - 2;
+    const isReached = currentX >= pt.x - 2 * U;
 
     if (showDots && isReached) {
-      const popAge = Math.min(1, Math.max(0, (currentX - (pt.x - 2)) / 16));
+      const popAge = Math.min(1, Math.max(0, (currentX - (pt.x - 2 * U)) / (16 * U)));
       ctx.save();
       ctx.globalAlpha = popAge;
       ctx.beginPath();
@@ -468,20 +471,20 @@ function renderLineAreaGraph(
       ctx.fillStyle = dotColor;
       ctx.fill();
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.5 * U;
       ctx.stroke();
       ctx.restore();
     }
 
     if (showValues && isReached) {
-      const popAge = Math.min(1, Math.max(0, (currentX - (pt.x - 2)) / 16));
+      const popAge = Math.min(1, Math.max(0, (currentX - (pt.x - 2 * U)) / (16 * U)));
       ctx.save();
       ctx.globalAlpha = popAge;
       ctx.fillStyle = textColor;
       ctx.font = `600 ${px(10)}px monospace`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
-      ctx.fillText(`${pt.item.value}`, pt.x, pt.y - (dotSize + 3));
+      ctx.fillText(`${pt.item.value}`, pt.x, pt.y - (dotSize + 3 * U));
       ctx.restore();
     }
 
@@ -491,7 +494,7 @@ function renderLineAreaGraph(
       ctx.font = `500 ${px(10)}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
-      ctx.fillText(pt.item.label, pt.x, bottom + 6);
+      ctx.fillText(pt.item.label, pt.x, bottom + 6 * U);
       ctx.restore();
     }
   });
@@ -545,7 +548,7 @@ function renderComboGraph(
   if (progress > 0.001) {
     ctx.save();
     ctx.beginPath();
-    ctx.rect(left - 4, top - 20, Math.max(0, currentLineX - left + 6), plotH + 40);
+    ctx.rect(left - 4 * U, top - 20 * U, Math.max(0, currentLineX - left + 6 * U), plotH + 40 * U);
     ctx.clip();
 
     ctx.strokeStyle = lineColor;
@@ -573,8 +576,8 @@ function renderComboGraph(
 
   // Draw Dots on line
   linePoints.forEach((pt) => {
-    if (showDots && currentLineX >= pt.x - 2) {
-      const popAge = Math.min(1, Math.max(0, (currentLineX - (pt.x - 2)) / 16));
+    if (showDots && currentLineX >= pt.x - 2 * U) {
+      const popAge = Math.min(1, Math.max(0, (currentLineX - (pt.x - 2 * U)) / (16 * U)));
       ctx.save();
       ctx.globalAlpha = popAge;
       ctx.beginPath();
@@ -582,7 +585,7 @@ function renderComboGraph(
       ctx.fillStyle = lineColor;
       ctx.fill();
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.5 * U;
       ctx.stroke();
       ctx.restore();
     }
@@ -593,7 +596,7 @@ function renderComboGraph(
       ctx.font = `600 ${px(9)}px monospace`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
-      ctx.fillText(`${Math.round(pt.secVal * progress)}`, pt.x, pt.y - 6);
+      ctx.fillText(`${Math.round(pt.secVal * progress)}`, pt.x, pt.y - 6 * U);
       ctx.restore();
     }
   });
@@ -614,7 +617,7 @@ function renderPieGraph(
   textColor: string
 ) {
   const total = data.reduce((acc, d) => acc + d.value, 0) || 1;
-  const outerR = Math.max(20, Math.min(w, h) / 2 - 20);
+  const outerR = Math.max(20 * U, Math.min(w, h) / 2 - 20 * U);
   const innerR = outerR * donutHole;
 
   let currentAngle = -Math.PI / 2; // Start from top 12 o'clock
@@ -640,7 +643,7 @@ function renderPieGraph(
 
     // Subtle slice divider stroke
     ctx.strokeStyle = 'rgba(20, 20, 24, 0.6)';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2 * U;
     ctx.stroke();
     ctx.restore();
 
@@ -678,10 +681,10 @@ function renderPieGraph(
     ctx.font = `700 ${px(14)}px monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`${Math.round(total * progress)}`, 0, -2);
+    ctx.fillText(`${Math.round(total * progress)}`, 0, -2 * U);
     ctx.font = `500 ${px(9)}px sans-serif`;
     ctx.fillStyle = '#71717a';
-    ctx.fillText('TOTAL', 0, 11);
+    ctx.fillText('TOTAL', 0, 11 * U);
     ctx.restore();
   }
 }

@@ -355,9 +355,13 @@ export function scaleSvgPath(d: string, sx: number, sy: number): string {
 }
 
 /**
- * Proportionally scales a layer's dimensions, keyframes, border width, corner radius,
- * font size, and vector path data so that visual ratios and object shapes are identically
- * preserved across all resolutions and aspect ratios without distortion.
+ * Scales a layer by one uniform factor so the scene keeps its exact look at a new size: dimensions,
+ * positions, keyframes, strokes, radii, text and every other pixel-based metric.
+ *
+ * The factor is the "contain" fit, min(scaleX, scaleY): the old frame always fits inside the new one,
+ * so changing the aspect ratio never crops the scene (it is centred with empty space on the long side).
+ * Values are rounded to 0.01 px rather than whole pixels, so scaling down and back up returns the
+ * original values instead of drifting (a 1 px border must not come back as 2 px).
  */
 export function scaleLayerToResolution(
   layer: Layer,
@@ -366,42 +370,27 @@ export function scaleLayerToResolution(
   oldRes?: CanvasResolution,
   newRes?: CanvasResolution
 ): Layer {
-  // Use geometric mean of scaleX and scaleY (reversible isotropic scaling factor)
-  // This guarantees two critical properties:
-  // 1. Aspect ratios and shapes are strictly preserved (width, height, and vectors scale by the same factor).
-  // 2. Reversibility: switching resolutions back and forth has a net multiplier of exactly 1.0
-  //    (sqrt(sx*sy) * sqrt((1/sx)*(1/sy)) == 1.0). Objects will NEVER shrink or grow when toggling resolutions.
-  const uniformScale = Math.sqrt(Math.max(0.0001, scaleX * scaleY));
+  const uniformScale = Math.max(0.0001, Math.min(scaleX, scaleY));
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+  /** scales a pixel metric (never below `min`) */
+  const px = (v: number, min = 0) => Math.max(min, r2(v * uniformScale));
 
   const hasRes = !!(oldRes && newRes && oldRes.width > 0 && oldRes.height > 0);
   const oldMidX = hasRes ? oldRes.width / 2 : 0;
   const newMidX = hasRes ? newRes.width / 2 : 0;
   const oldMidY = hasRes ? oldRes.height / 2 : 0;
   const newMidY = hasRes ? newRes.height / 2 : 0;
+  // Parented layers use local offsets, so they only scale (no re-centering)
+  const isChild = Boolean(layer.parentId);
+  const mapX = (v: number) => r2(hasRes && !isChild ? newMidX + (v - oldMidX) * uniformScale : v * uniformScale);
+  const mapY = (v: number) => r2(hasRes && !isChild ? newMidY + (v - oldMidY) * uniformScale : v * uniformScale);
 
   const newKeyframes = { ...layer.keyframes };
-  if (newKeyframes.x) {
-    newKeyframes.x = newKeyframes.x.map((kf) => ({
-      ...kf,
-      value: hasRes && !layer.parentId
-        ? Math.round(newMidX + (kf.value - oldMidX) * uniformScale)
-        : Math.round(kf.value * uniformScale),
-    }));
-  }
-  if (newKeyframes.y) {
-    newKeyframes.y = newKeyframes.y.map((kf) => ({
-      ...kf,
-      value: hasRes && !layer.parentId
-        ? Math.round(newMidY + (kf.value - oldMidY) * uniformScale)
-        : Math.round(kf.value * uniformScale),
-    }));
-  }
+  if (newKeyframes.x) newKeyframes.x = newKeyframes.x.map((kf) => ({ ...kf, value: mapX(kf.value) }));
+  if (newKeyframes.y) newKeyframes.y = newKeyframes.y.map((kf) => ({ ...kf, value: mapY(kf.value) }));
 
-  const newW = Math.max(1, Math.round(layer.width * uniformScale));
-  const newH =
-    layer.width === layer.height
-      ? newW
-      : Math.max(1, Math.round(layer.height * uniformScale));
+  const newW = px(layer.width, 0.01);
+  const newH = layer.width === layer.height ? newW : px(layer.height, 0.01);
 
   const updated: Layer = {
     ...layer,
@@ -410,153 +399,138 @@ export function scaleLayerToResolution(
     keyframes: newKeyframes,
   };
 
-  // Static (un-keyframed) positions must move too, or layers drift off-centre on resolution change.
-  // Parented layers use local offsets, so they only scale (no re-centering).
-  const isChild = Boolean(layer.parentId);
-  if (typeof layer.x === 'number') {
-    updated.x = hasRes && !isChild
-      ? Math.round(newMidX + (layer.x - oldMidX) * uniformScale)
-      : Math.round(layer.x * uniformScale);
-  }
-  if (typeof layer.y === 'number') {
-    updated.y = hasRes && !isChild
-      ? Math.round(newMidY + (layer.y - oldMidY) * uniformScale)
-      : Math.round(layer.y * uniformScale);
+  // Renderers' built-in pixel sizes follow the layer (4 decimals: a round trip comes back to exactly 1)
+  updated.unitScale = Math.round((layer.unitScale ?? 1) * uniformScale * 10000) / 10000;
+
+  // Static (un-keyframed) positions must move too, or layers drift off-centre on resolution change
+  if (typeof layer.x === 'number') updated.x = mapX(layer.x);
+  if (typeof layer.y === 'number') updated.y = mapY(layer.y);
+
+  // Plain pixel metrics: scaled when set
+  const metrics = [
+    'borderWidth',
+    'borderRadius',
+    'fontSize',
+    'letterSpacing',
+    'textShadowBlur',
+    'textShadowOffsetX',
+    'textShadowOffsetY',
+    'pathTrackWidth',
+    'followerSize',
+    'branchLength',
+    'branchTrunkLength',
+    'branchSpread',
+    'branchEndSize',
+    'barFontSize',
+    'barThickness',
+    'arrayItemSize',
+    'arrayGap',
+    'arrayItemBorderWidth',
+    'cardBorderRadius',
+    'cardBorderWidth',
+    'cardSpread',
+    'cardSideBlur',
+    'pathDrawStrokeWidth',
+    'pathDrawTextFontSize',
+    'pathDrawTextOffset',
+    'btnFontSize',
+    'btnSubtextSize',
+    'btnBorderRadius',
+    'btnBorderWidth',
+    'particleSize',
+    'cursorSize',
+  ] as const satisfies readonly (keyof Layer)[];
+  for (const key of metrics) {
+    const v = layer[key];
+    if (typeof v === 'number') (updated as unknown as Record<string, number>)[key] = r2(v * uniformScale);
   }
 
-  // Preserve border width ratio across resolutions (prevent borders from shrinking)
-  if (typeof layer.borderWidth === 'number' && layer.borderWidth > 0) {
-    updated.borderWidth = Math.max(1, Math.round(layer.borderWidth * uniformScale));
+  // Pixel metrics the renderers default when unset: write the scaled default so they scale too
+  const withDefaults: [keyof Layer, number][] = [
+    ['wiggleAmount', 12],
+    ['slideDistance', 120],
+    ['cardScrollGap', 24],
+    ['filterBlurRadius', 20],
+    ['filterGlowRadius', 24],
+    ['filterWaveAmplitude', 16],
+    ['filterGlitchAmount', 18],
+    ['filterWobbleAmount', 12],
+    ['filterShatterSpread', 60],
+  ];
+  const record = updated as unknown as Record<string, unknown>;
+  for (const [key, def] of withDefaults) {
+    const v = layer[key];
+    // only materialize a default where it is in use, to keep untouched layers clean
+    const inUse =
+      typeof v === 'number' ||
+      (key === 'wiggleAmount' && layer.wiggleEnabled) ||
+      (key === 'slideDistance' && layer.slideInOut) ||
+      (key === 'cardScrollGap' && Boolean(layer.cardItems?.length || layer.cardCount)) ||
+      (key.startsWith('filter') && Boolean(layer.filterType && layer.filterType !== 'none'));
+    if (inUse) record[key] = r2((typeof v === 'number' ? v : def) * uniformScale);
+  }
+  if (layer.shapeType === 'graph') {
+    updated.graphDotSize = px(layer.graphDotSize ?? 4.5);
+    updated.graphLineWidth = px(layer.graphLineWidth ?? 3);
+    updated.graphBarRadius = px(layer.graphBarRadius ?? 6);
+    updated.graphBarSpacing = px(layer.graphBarSpacing ?? 10);
+  } else {
+    if (typeof layer.graphDotSize === 'number') updated.graphDotSize = px(layer.graphDotSize);
+    if (typeof layer.graphLineWidth === 'number') updated.graphLineWidth = px(layer.graphLineWidth);
+    if (typeof layer.graphBarRadius === 'number') updated.graphBarRadius = px(layer.graphBarRadius);
+    if (typeof layer.graphBarSpacing === 'number') updated.graphBarSpacing = px(layer.graphBarSpacing);
   }
 
-  // Preserve border radius (rounded corner curvature)
-  if (typeof layer.borderRadius === 'number' && layer.borderRadius > 0) {
-    updated.borderRadius = Math.max(0, Math.round(layer.borderRadius * uniformScale));
+  // FX stack: pixel parameters per filter (renderer defaults match the legacy single-filter ones)
+  if (layer.filters && layer.filters.length > 0) {
+    updated.filters = layer.filters.map((f) => ({
+      ...f,
+      blurRadius: px(f.blurRadius ?? layer.filterBlurRadius ?? 20),
+      glowRadius: px(f.glowRadius ?? layer.filterGlowRadius ?? 24),
+      waveAmplitude: px(f.waveAmplitude ?? layer.filterWaveAmplitude ?? 16),
+      glitchAmount: px(f.glitchAmount ?? layer.filterGlitchAmount ?? 18),
+      wobbleAmount: px(f.wobbleAmount ?? layer.filterWobbleAmount ?? 12),
+      shatterSpread: px(f.shatterSpread ?? layer.filterShatterSpread ?? 60),
+    }));
   }
 
-  // Preserve typography scale
-  if (layer.fontSize) {
-    updated.fontSize = Math.max(8, Math.round(layer.fontSize * uniformScale));
-  }
-
-  // Preserve custom vector path coordinates uniformly (no non-uniform warping)
+  // Vector path coordinates
   if (layer.pathData) {
     updated.pathData = scaleSvgPath(layer.pathData, uniformScale, uniformScale);
   }
-
-  // Preserve vector path follower points uniformly
   if (layer.pathPoints && layer.pathPoints.length > 0) {
+    const opt = (v?: number) => (v !== undefined ? r2(v * uniformScale) : undefined);
     updated.pathPoints = layer.pathPoints.map((p) => ({
-      x: Math.round(p.x * uniformScale),
-      y: Math.round(p.y * uniformScale),
-      cp1x: p.cp1x !== undefined ? Math.round(p.cp1x * uniformScale) : undefined,
-      cp1y: p.cp1y !== undefined ? Math.round(p.cp1y * uniformScale) : undefined,
-      cp2x: p.cp2x !== undefined ? Math.round(p.cp2x * uniformScale) : undefined,
-      cp2y: p.cp2y !== undefined ? Math.round(p.cp2y * uniformScale) : undefined,
+      ...p,
+      x: r2(p.x * uniformScale),
+      y: r2(p.y * uniformScale),
+      cp1x: opt(p.cp1x),
+      cp1y: opt(p.cp1y),
+      cp2x: opt(p.cp2x),
+      cp2y: opt(p.cp2y),
     }));
-  }
-
-  // Preserve path track width & follower size
-  if (typeof layer.pathTrackWidth === 'number') {
-    updated.pathTrackWidth = Math.max(1, Math.round(layer.pathTrackWidth * uniformScale));
-  }
-  if (typeof layer.followerSize === 'number') {
-    updated.followerSize = Math.max(4, Math.round(layer.followerSize * uniformScale));
-  }
-
-  // Preserve branching metrics & custom endpoints
-  if (typeof layer.branchLength === 'number') {
-    updated.branchLength = Math.max(10, Math.round(layer.branchLength * uniformScale));
-  }
-  if (typeof layer.branchTrunkLength === 'number') {
-    updated.branchTrunkLength = Math.max(10, Math.round(layer.branchTrunkLength * uniformScale));
-  }
-  if (typeof layer.branchSpread === 'number') {
-    updated.branchSpread = Math.max(10, Math.round(layer.branchSpread * uniformScale));
-  }
-  if (typeof layer.branchEndSize === 'number') {
-    updated.branchEndSize = Math.max(4, Math.round(layer.branchEndSize * uniformScale));
   }
   if (layer.branchEndpoints && layer.branchEndpoints.length > 0) {
     updated.branchEndpoints = layer.branchEndpoints.map((p) => ({
-      x: Math.round(p.x * uniformScale),
-      y: Math.round(p.y * uniformScale),
+      x: r2(p.x * uniformScale),
+      y: r2(p.y * uniformScale),
     }));
   }
 
-  // Preserve bar metrics
-  if (typeof layer.barFontSize === 'number') {
-    updated.barFontSize = Math.max(8, Math.round(layer.barFontSize * uniformScale));
-  }
-  if (typeof layer.barThickness === 'number') {
-    updated.barThickness = Math.max(2, Math.round(layer.barThickness * uniformScale));
-  }
-
-  // Preserve array matrix metrics
-  if (typeof layer.arrayItemSize === 'number') {
-    updated.arrayItemSize = Math.max(4, Math.round(layer.arrayItemSize * uniformScale));
-  }
-  if (typeof layer.arrayGap === 'number') {
-    updated.arrayGap = Math.max(0, Math.round(layer.arrayGap * uniformScale));
-  }
-  if (typeof layer.arrayItemBorderWidth === 'number') {
-    updated.arrayItemBorderWidth = Math.max(0, Math.round(layer.arrayItemBorderWidth * uniformScale));
-  }
-
-  // Preserve card metrics
-  if (typeof layer.cardBorderRadius === 'number') {
-    updated.cardBorderRadius = Math.max(0, Math.round(layer.cardBorderRadius * uniformScale));
-  }
-  if (typeof layer.cardBorderWidth === 'number') {
-    updated.cardBorderWidth = Math.max(0, Math.round(layer.cardBorderWidth * uniformScale));
-  }
-  if (typeof layer.cardSpread === 'number') {
-    updated.cardSpread = Math.round(layer.cardSpread * uniformScale);
-  }
+  // Per-item metrics
   if (layer.cardItems && layer.cardItems.length > 0) {
     updated.cardItems = layer.cardItems.map((item) => ({
       ...item,
-      borderWidth:
-        typeof item.borderWidth === 'number'
-          ? Math.max(0, Math.round(item.borderWidth * uniformScale))
-          : item.borderWidth,
-      borderRadius:
-        typeof item.borderRadius === 'number'
-          ? Math.max(0, Math.round(item.borderRadius * uniformScale))
-          : item.borderRadius,
+      borderWidth: typeof item.borderWidth === 'number' ? px(item.borderWidth) : item.borderWidth,
+      borderRadius: typeof item.borderRadius === 'number' ? px(item.borderRadius) : item.borderRadius,
     }));
   }
-
-  // Preserve pathDraw metrics
-  if (typeof layer.pathDrawStrokeWidth === 'number') {
-    updated.pathDrawStrokeWidth = Math.max(1, Math.round(layer.pathDrawStrokeWidth * uniformScale));
-  }
-  if (typeof layer.pathDrawTextFontSize === 'number') {
-    updated.pathDrawTextFontSize = Math.max(8, Math.round(layer.pathDrawTextFontSize * uniformScale));
-  }
-
-  // Preserve button metrics
-  if (typeof layer.btnFontSize === 'number') {
-    updated.btnFontSize = Math.max(8, Math.round(layer.btnFontSize * uniformScale));
-  }
-  if (typeof layer.btnSubtextSize === 'number') {
-    updated.btnSubtextSize = Math.max(6, Math.round(layer.btnSubtextSize * uniformScale));
-  }
-  if (typeof layer.btnBorderRadius === 'number') {
-    updated.btnBorderRadius = Math.max(0, Math.round(layer.btnBorderRadius * uniformScale));
-  }
-  if (typeof layer.btnBorderWidth === 'number') {
-    updated.btnBorderWidth = Math.max(0, Math.round(layer.btnBorderWidth * uniformScale));
-  }
-
-  // Preserve particle metrics
-  if (typeof layer.particleSize === 'number') {
-    updated.particleSize = Math.max(1, Math.round(layer.particleSize * uniformScale * 10) / 10);
-  }
-
-  // Preserve cursor metrics
-  if (typeof layer.cursorSize === 'number') {
-    updated.cursorSize = Math.max(8, Math.round(layer.cursorSize * uniformScale));
+  if (layer.arrayElements && layer.arrayElements.length > 0) {
+    updated.arrayElements = layer.arrayElements.map((el) => ({
+      ...el,
+      borderWidth: typeof el.borderWidth === 'number' ? px(el.borderWidth) : el.borderWidth,
+      fontSize: typeof el.fontSize === 'number' ? px(el.fontSize) : el.fontSize,
+    }));
   }
 
   return updated;
@@ -924,11 +898,21 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
 
       const oldRes = canvasResolutionRef.current;
       if (scaleLayers && oldRes.width > 0 && oldRes.height > 0) {
-        const scaleX = validWidth / oldRes.width;
-        const scaleY = validHeight / oldRes.height;
+        // Fit the scene's frame (the whole old canvas, or the area kept from an earlier aspect change) inside
+        // the new canvas with one uniform factor, centred: nothing gets cropped or stretched, and changing back
+        // to the original aspect ratio fills the canvas at the original size again.
+        const frame =
+          oldRes.sceneFrame && oldRes.sceneFrame.width > 0 && oldRes.sceneFrame.height > 0
+            ? oldRes.sceneFrame
+            : { width: oldRes.width, height: oldRes.height };
+        const scale = Math.min(validWidth / frame.width, validHeight / frame.height);
+        const newFrame = { width: frame.width * scale, height: frame.height * scale };
+        const fillsCanvas =
+          Math.abs(newFrame.width - validWidth) < 0.5 && Math.abs(newFrame.height - validHeight) < 0.5;
+        if (!fillsCanvas) finalized.sceneFrame = newFrame;
 
         setLayers((prevLayers) =>
-          prevLayers.map((layer) => scaleLayerToResolution(layer, scaleX, scaleY, oldRes, finalized))
+          prevLayers.map((layer) => scaleLayerToResolution(layer, scale, scale, oldRes, finalized))
         );
       }
 
@@ -950,13 +934,16 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
   // Canvas Redraw Routine
   const drawCurrentFrame = useCallback(
     (timeToRender: number) => {
+      // While exporting, the exporter owns the video elements (and, in the real-time fallback, this canvas):
+      // a redraw here would paint the playhead frame into the recording
+      if (exportProgress.isExporting) return;
       const canvas = canvasRef.current;
       if (!canvas) return;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
-      // Video elements follow the playhead (the exporter drives them itself while recording)
-      if (!exportProgress.isExporting) syncVideoLayers(layers, timeToRender, isPlayingRef.current);
+      // Video elements follow the playhead
+      syncVideoLayers(layers, timeToRender, isPlayingRef.current);
 
       renderSceneAtTime(ctx, canvas.width, canvas.height, layers, timeToRender, duration, {
         canvasBg,

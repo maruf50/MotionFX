@@ -144,12 +144,15 @@ export function playSoundEffect(
   pitch = 1.0,
   destination?: AudioNode,
   /** Length in seconds for stretchable sounds (music bed, typing). Ignored by one-shots. */
-  durationSec?: number
+  durationSec?: number,
+  /** When to start, in the destination context's time (default: now). Used for offline export rendering. */
+  startAt?: number
 ): { stop: () => void } {
   try {
-    const ctx = getAudioContext();
+    // Synthesize in the destination's own context, so an OfflineAudioContext destination renders offline
+    const ctx: BaseAudioContext = destination ? destination.context : getAudioContext();
     const dest = destination || ctx.destination;
-    const now = ctx.currentTime;
+    const now = startAt ?? ctx.currentTime;
     const gainVal = Math.max(0, Math.min(1.5, (volume / 100) * 0.9));
     const safePitch = Math.max(0.2, Math.min(4.0, pitch || 1.0));
 

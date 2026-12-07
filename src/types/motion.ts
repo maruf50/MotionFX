@@ -776,6 +776,11 @@ export interface Layer {
   graphBarSpacing?: number;
   graphFontScale?: number; // label/value text size multiplier (0.5 to 2.5)
   cardFontScale?: number; // card title/subtitle/badge size multiplier (0.5 to 2.5)
+  /**
+   * Multiplier for a renderer's built-in pixel sizes (paddings, label offsets, minimum font sizes…).
+   * Resolution changes scale it with the layer so the layer looks identical at any size. Default 1.
+   */
+  unitScale?: number;
   // Animatable tracks
   keyframes: Partial<Record<AnimatableProp, Keyframe[]>>;
 }
@@ -818,6 +823,12 @@ export interface ExportProgress {
 export interface CanvasResolution {
   width: number;
   height: number;
+  /**
+   * Size of the area (centred in the canvas) that holds the scene as it was framed before an aspect-ratio
+   * change. Resolution changes fit this area, so switching back to the original aspect restores the original
+   * size instead of shrinking the scene again. Absent: the whole canvas.
+   */
+  sceneFrame?: { width: number; height: number };
 }
 
 export interface Composition {

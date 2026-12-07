@@ -38,7 +38,7 @@ export function ExportModal() {
         </div>
 
         <p className="text-xs text-zinc-400 mb-5">
-          Capturing {exportProgress.fps || 60} FPS Canvas stream & encoding high-fidelity video
+          Rendering every frame at {exportProgress.fps || 60} FPS &amp; encoding high-fidelity video
         </p>
 
         {/* Progress Bar */}
