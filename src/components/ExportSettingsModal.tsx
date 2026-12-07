@@ -27,6 +27,21 @@ interface FpsOption {
   isUltra?: boolean;
 }
 
+const FORMAT_OPTIONS: { format: 'mp4' | 'webm'; label: string; codecs: string; description: string }[] = [
+  {
+    format: 'mp4',
+    label: 'MP4',
+    codecs: 'H.264 + AAC',
+    description: 'Plays everywhere: phones, editors, social uploads',
+  },
+  {
+    format: 'webm',
+    label: 'WebM',
+    codecs: 'VP9 + Opus',
+    description: 'Smaller files, best for the web',
+  },
+];
+
 const FPS_OPTIONS: FpsOption[] = [
   {
     fps: 60,
@@ -62,6 +77,8 @@ export function ExportSettingsModal() {
     setIsExportSettingsOpen,
     exportFps,
     setExportFps,
+    exportFormat,
+    setExportFormat,
     startExport,
     duration,
     canvasResolution,
@@ -122,6 +139,50 @@ export function ExportSettingsModal() {
 
         {/* Content */}
         <div className="p-6 space-y-5">
+          {/* Output Format */}
+          <div>
+            <label className="text-xs font-semibold text-zinc-300 mb-2.5 flex items-center gap-1.5">
+              <FileVideo className="w-3.5 h-3.5 text-purple-400" />
+              Format:
+            </label>
+            <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Video format">
+              {FORMAT_OPTIONS.map((opt) => {
+                const isSelected = exportFormat === opt.format;
+                return (
+                  <button
+                    key={opt.format}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    onClick={() => setExportFormat(opt.format)}
+                    className={`text-left p-3 rounded-xl border transition-all cursor-pointer flex items-start justify-between gap-2 ${
+                      isSelected
+                        ? 'bg-purple-950 border-purple-500/60 shadow-lg ring-1 ring-purple-500/40'
+                        : 'bg-[#121215] hover:bg-[#1a1a1f] border-[#26262c] text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className={`font-bold text-sm ${isSelected ? 'text-white' : 'text-zinc-200'}`}>
+                          {opt.label}
+                        </span>
+                        <span className="text-[10px] font-mono text-zinc-400">{opt.codecs}</span>
+                      </div>
+                      <p className="text-[11px] text-zinc-400 mt-1 leading-snug">{opt.description}</p>
+                    </div>
+                    <div
+                      className={`w-5 h-5 shrink-0 rounded-full border flex items-center justify-center transition ${
+                        isSelected ? 'bg-purple-600 border-purple-400 text-white' : 'border-[#33333b] bg-[#17171b]'
+                      }`}
+                    >
+                      {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Framerate Selection Options */}
           <div>
             <label className="text-xs font-semibold text-zinc-300 mb-2.5 flex items-center gap-1.5">
@@ -274,7 +335,9 @@ export function ExportSettingsModal() {
                 <div className="text-xs font-mono font-bold text-zinc-200">
                   ~{estimatedBitrate}
                 </div>
-                <div className="text-[10px] text-zinc-500">WebM / VP9</div>
+                <div className="text-[10px] text-zinc-500">
+                  {exportFormat === 'mp4' ? 'MP4 / H.264' : 'WebM / VP9'}
+                </div>
               </div>
             </div>
           </div>
@@ -307,7 +370,9 @@ export function ExportSettingsModal() {
               }`}
             >
               <Film className="w-4 h-4" />
-              <span>Start Render ({exportFps} FPS)</span>
+              <span>
+                Start Render ({exportFormat.toUpperCase()}, {exportFps} FPS)
+              </span>
             </button>
           </div>
         </div>

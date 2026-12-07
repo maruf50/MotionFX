@@ -39,7 +39,7 @@ import {
   removeKeyframeAtIndex,
 } from '@/modules/keyframes/evaluator';
 import { TEMPLATES } from '@/modules/templates';
-import { VideoExporter } from '@/modules/export/videoExporter';
+import { VideoExporter, type ExportFormat } from '@/modules/export/videoExporter';
 import { renderSceneAtTime, renderSingleLayerToCanvas } from '@/modules/renderers/engine';
 import { createShapeLayer } from '@/modules/layers/defaults';
 import { MOTION_PRESETS, applyPresetToLayer } from '@/modules/presets/motionPresets';
@@ -234,6 +234,8 @@ interface MotionContextType {
   // Export Settings & FPS
   exportFps: number;
   setExportFps: (fps: number) => void;
+  exportFormat: ExportFormat;
+  setExportFormat: (format: ExportFormat) => void;
   isExportSettingsOpen: boolean;
   setIsExportSettingsOpen: (open: boolean) => void;
   // Export
@@ -717,6 +719,27 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // ignore
       }
+    }
+  }, []);
+
+  const [exportFormat, setExportFormatState] = useState<ExportFormat>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem('motionfx_export_format');
+        if (saved === 'mp4' || saved === 'webm') return saved;
+      } catch {
+        // ignore
+      }
+    }
+    return 'mp4';
+  });
+
+  const setExportFormat = useCallback((format: ExportFormat) => {
+    setExportFormatState(format);
+    try {
+      localStorage.setItem('motionfx_export_format', format);
+    } catch {
+      // ignore
     }
   }, []);
 
@@ -3374,6 +3397,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         duration,
         canvasBg,
         fps: targetFps,
+        format: exportFormat,
         onProgress: (pct, cur, total, streamFps) => {
           setExportProgress({
             isExporting: true,
@@ -3415,7 +3439,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         fps: targetFps,
       });
     }
-  }, [layers, duration, canvasBg, exportFps, pausePlay]);
+  }, [layers, duration, canvasBg, exportFps, exportFormat, pausePlay]);
 
   const cancelExport = useCallback(() => {
     if (exporterRef.current) {
@@ -3925,6 +3949,8 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
         addCustomShapeLayer,
         exportFps,
         setExportFps,
+        exportFormat,
+        setExportFormat,
         isExportSettingsOpen,
         setIsExportSettingsOpen,
         startExport,

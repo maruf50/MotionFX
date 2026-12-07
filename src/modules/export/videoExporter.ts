@@ -11,6 +11,7 @@ import {
   seekVideoLayersExact,
 } from '../renderers/video';
 import { WebmMuxer, buildOpusHead, type WebmVideoTrack } from './webmMuxer';
+import { Mp4Muxer, buildAacConfig } from './mp4Muxer';
 import { renderExportAudio, EXPORT_SAMPLE_RATE } from './offlineAudio';
 
 /** Bitrate for a resolution and frame rate (higher for 120 FPS and 4K to avoid compression artifacts). */
@@ -20,32 +21,58 @@ function exportBitrate(width: number, height: number, fps: number): number {
   return isUltraRes ? (isHighFps ? 28_000_000 : 16_000_000) : isHighFps ? 18_000_000 : 9_000_000;
 }
 
+export type ExportFormat = 'mp4' | 'webm';
+
 interface ExactVideoConfig {
   config: VideoEncoderConfig;
-  codecId: WebmVideoTrack['codecId'];
+  format: ExportFormat;
+  /** WebM only */
+  codecId?: WebmVideoTrack['codecId'];
 }
 
-/** Picks a WebCodecs encoder this browser supports, or null to fall back to real-time capture. */
-async function pickVideoEncoder(width: number, height: number, fps: number): Promise<ExactVideoConfig | null> {
-  if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') return null;
-  const candidates: [string, WebmVideoTrack['codecId']][] = [
-    ['vp09.00.51.08', 'V_VP9'],
-    ['vp09.00.61.08', 'V_VP9'],
-    ['vp09.00.41.08', 'V_VP9'],
-    ['vp8', 'V_VP8'],
-  ];
+/** True when this browser can render frame-exact exports (WebCodecs). */
+const hasWebCodecs = () => typeof VideoEncoder !== 'undefined' && typeof VideoFrame !== 'undefined';
+
+/** Picks a WebCodecs encoder for the format, or null if this browser has none for it. */
+async function pickVideoEncoder(
+  width: number,
+  height: number,
+  fps: number,
+  format: ExportFormat
+): Promise<ExactVideoConfig | null> {
+  if (!hasWebCodecs()) return null;
+  // H.264 needs even dimensions: an odd canvas loses its last pixel column / row
+  const w = format === 'mp4' ? width - (width % 2) : width;
+  const h = format === 'mp4' ? height - (height % 2) : height;
+  const candidates: [string, WebmVideoTrack['codecId'] | undefined][] =
+    format === 'mp4'
+      ? [
+          ['avc1.640034', undefined], // High profile, level 5.2 (up to 4K60)
+          ['avc1.640033', undefined],
+          ['avc1.64002A', undefined],
+          ['avc1.4D0034', undefined], // Main profile
+          ['avc1.42E034', undefined], // Constrained baseline
+          ['avc1.640028', undefined],
+        ]
+      : [
+          ['vp09.00.51.08', 'V_VP9'],
+          ['vp09.00.61.08', 'V_VP9'],
+          ['vp09.00.41.08', 'V_VP9'],
+          ['vp8', 'V_VP8'],
+        ];
   for (const [codec, codecId] of candidates) {
     const config: VideoEncoderConfig = {
       codec,
-      width,
-      height,
-      bitrate: exportBitrate(width, height, fps),
+      width: w,
+      height: h,
+      bitrate: exportBitrate(w, h, fps),
       framerate: fps,
       latencyMode: 'quality',
+      ...(format === 'mp4' ? { avc: { format: 'avc' as const } } : {}),
     };
     try {
       const support = await VideoEncoder.isConfigSupported(config);
-      if (support.supported) return { config, codecId };
+      if (support.supported) return { config, format, codecId };
     } catch {
       /* try the next codec */
     }
@@ -88,6 +115,8 @@ export interface ExporterOptions {
   duration: number; // in seconds
   canvasBg: string;
   fps?: number;
+  /** Container to write (default MP4) */
+  format?: ExportFormat;
   onProgress: (progress: number, currentSec: number, totalSec: number, fps: number) => void;
   onComplete: () => void;
   onError: (err: Error) => void;
@@ -133,27 +162,27 @@ export class VideoExporter {
       if (this.isCancelled) return;
 
       // Preferred: render and encode every frame at its exact timestamp (WebCodecs), independent of machine speed
-      const exact = await pickVideoEncoder(canvas.width, canvas.height, fps);
+      const format = opts.format ?? 'mp4';
+      const exact = await pickVideoEncoder(canvas.width, canvas.height, fps, format);
       if (exact) {
         await this.exportFrameExact(opts, exact);
         return;
       }
+      if (hasWebCodecs()) {
+        throw new Error(
+          format === 'mp4'
+            ? `This browser can't encode MP4 (H.264) at ${canvas.width} × ${canvas.height}. Try a lower resolution, or export as WebM.`
+            : "This browser can't encode WebM (VP9 / VP8) video. Try exporting as MP4."
+        );
+      }
 
       // Fallback for browsers without WebCodecs: record the canvas in real time
       // 1. Detect supported MIME type
-      let mimeType = 'video/webm;codecs=vp9';
-      if (!MediaRecorder.isTypeSupported(mimeType)) {
-        mimeType = 'video/webm;codecs=vp8';
-      }
-      if (!MediaRecorder.isTypeSupported(mimeType)) {
-        mimeType = 'video/webm';
-      }
-      if (!MediaRecorder.isTypeSupported(mimeType)) {
-        mimeType = 'video/mp4';
-      }
-      if (!MediaRecorder.isTypeSupported(mimeType)) {
-        mimeType = ''; // Let browser pick default
-      }
+      const webmTypes = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+      const mp4Types = ['video/mp4;codecs=avc1', 'video/mp4'];
+      const preferred = format === 'mp4' ? [...mp4Types, ...webmTypes] : [...webmTypes, ...mp4Types];
+      // '' lets the browser pick its default
+      const mimeType = preferred.find((t) => MediaRecorder.isTypeSupported(t)) ?? '';
 
       const stream = canvas.captureStream(fps);
 
@@ -356,90 +385,64 @@ export class VideoExporter {
     const frameUs = 1e6 / fps;
     onProgress(0, 0, duration, fps);
 
-    // ---- Soundtrack: mixed offline, then encoded to Opus ----
-    let audioTrack: ConstructorParameters<typeof WebmMuxer>[1] = null;
-    const audioChunks: EncodedAudioChunk[] = [];
+    // ---- Soundtrack: mixed offline, then encoded (MP4: AAC, else Opus; WebM: Opus) ----
     const mix = await renderExportAudio(layers, outDuration).catch((err) => {
       console.warn('Export: soundtrack could not be rendered', err);
       return null;
     });
     if (this.isCancelled) return;
-    if (mix && typeof AudioEncoder !== 'undefined' && typeof AudioData !== 'undefined') {
-      const audioConfig: AudioEncoderConfig = {
-        codec: 'opus',
-        sampleRate: EXPORT_SAMPLE_RATE,
-        numberOfChannels: 2,
-        bitrate: 192_000,
-      };
-      const support = await AudioEncoder.isConfigSupported(audioConfig).catch(() => null);
-      if (support?.supported) {
-        let description: Uint8Array | null = null;
-        let audioError: unknown = null;
-        const audioEncoder = new AudioEncoder({
-          output: (chunk, meta) => {
-            audioChunks.push(chunk);
-            const desc = meta?.decoderConfig?.description;
-            if (desc && !description) {
-              description = ArrayBuffer.isView(desc)
-                ? new Uint8Array(desc.buffer, desc.byteOffset, desc.byteLength).slice()
-                : new Uint8Array(desc).slice();
-            }
-          },
-          error: (e) => {
-            audioError = e;
-          },
-        });
-        audioEncoder.configure(audioConfig);
-        const left = mix.getChannelData(0);
-        const right = mix.numberOfChannels > 1 ? mix.getChannelData(1) : left;
-        const block = EXPORT_SAMPLE_RATE; // one second per AudioData
-        for (let s = 0; s < mix.length; s += block) {
-          const n = Math.min(block, mix.length - s);
-          const planar = new Float32Array(n * 2);
-          planar.set(left.subarray(s, s + n), 0);
-          planar.set(right.subarray(s, s + n), n);
-          const data = new AudioData({
-            format: 'f32-planar',
-            sampleRate: EXPORT_SAMPLE_RATE,
-            numberOfFrames: n,
-            numberOfChannels: 2,
-            timestamp: Math.round((s / EXPORT_SAMPLE_RATE) * 1e6),
-            data: planar,
-          });
-          audioEncoder.encode(data);
-          data.close();
-        }
-        await audioEncoder.flush();
-        audioEncoder.close();
-        if (audioError) {
-          console.warn('Export: audio encoding failed, exporting without sound', audioError);
-          audioChunks.length = 0;
-        } else {
-          const head: Uint8Array =
-            description && (description as Uint8Array).length >= 19
-              ? description
-              : buildOpusHead(2, EXPORT_SAMPLE_RATE);
-          const preSkip = new DataView(head.buffer, head.byteOffset, head.byteLength).getUint16(10, true);
-          audioTrack = {
-            codecId: 'A_OPUS',
-            sampleRate: EXPORT_SAMPLE_RATE,
-            channels: 2,
-            codecPrivate: head,
-            codecDelayNs: (preSkip / 48000) * 1e9,
-          };
-        }
-      } else {
-        console.warn('Export: this browser cannot encode Opus audio, exporting without sound');
-      }
-    }
+    const sound = mix ? await encodeSoundtrack(mix, exact.format === 'mp4' ? ['aac', 'opus'] : ['opus']) : null;
+    if (mix && !sound) console.warn('Export: this browser cannot encode the soundtrack, exporting without sound');
     if (this.isCancelled) return;
 
+    // ---- Container ----
+    let mp4: Mp4Muxer | null = null;
+    let webm: WebmMuxer | null = null;
+    if (exact.format === 'mp4') {
+      mp4 = new Mp4Muxer(
+        null,
+        sound
+          ? {
+              codec: sound.codec,
+              sampleRate: EXPORT_SAMPLE_RATE,
+              channels: 2,
+              description:
+                sound.description ??
+                (sound.codec === 'aac' ? buildAacConfig(EXPORT_SAMPLE_RATE, 2) : buildOpusHead(2, EXPORT_SAMPLE_RATE)),
+            }
+          : null
+      );
+      sound?.chunks.forEach((c) => mp4!.addAudioChunk(c));
+    } else {
+      let audioTrack: ConstructorParameters<typeof WebmMuxer>[1] = null;
+      if (sound) {
+        const head =
+          sound.description && sound.description.length >= 19 ? sound.description : buildOpusHead(2, EXPORT_SAMPLE_RATE);
+        const preSkip = new DataView(head.buffer, head.byteOffset, head.byteLength).getUint16(10, true);
+        audioTrack = {
+          codecId: 'A_OPUS',
+          sampleRate: EXPORT_SAMPLE_RATE,
+          channels: 2,
+          codecPrivate: head,
+          codecDelayNs: (preSkip / 48000) * 1e9,
+        };
+      }
+      webm = new WebmMuxer({ codecId: exact.codecId ?? 'V_VP9', width, height, frameRate: fps }, audioTrack);
+      sound?.chunks.forEach((c) => webm!.addAudioChunk(c));
+    }
+
     // ---- Picture: one exact frame at a time ----
-    const muxer = new WebmMuxer({ codecId: exact.codecId, width, height, frameRate: fps }, audioTrack);
-    audioChunks.forEach((c) => muxer.addAudioChunk(c));
     let videoError: unknown = null;
     const encoder = new VideoEncoder({
-      output: (chunk) => muxer.addVideoChunk(chunk),
+      output: (chunk, meta) => {
+        if (mp4) {
+          const desc = meta?.decoderConfig?.description;
+          if (desc) mp4.setVideoTrack({ width, height, avcC: toBytes(desc) });
+          mp4.addVideoChunk(chunk);
+        } else {
+          webm!.addVideoChunk(chunk);
+        }
+      },
       error: (e) => {
         videoError = e;
       },
@@ -492,11 +495,85 @@ export class VideoExporter {
     if (this.isCancelled) return;
 
     onProgress(100, duration, duration, fps);
-    const blob = muxer.finalize(outDuration);
-    downloadBlob(blob, `MotionFX_${fps}fps_${Date.now()}.webm`);
+    const blob = mp4 ? mp4.finalize(outDuration) : webm!.finalize(outDuration);
+    downloadBlob(blob, `MotionFX_${fps}fps_${Date.now()}.${exact.format}`);
     celebrate();
     onComplete();
     // the editor canvas was left alone; nothing to restore
     void canvas;
   }
+}
+
+function toBytes(src: AllowSharedBufferSource): Uint8Array {
+  return ArrayBuffer.isView(src)
+    ? new Uint8Array(src.buffer, src.byteOffset, src.byteLength).slice()
+    : new Uint8Array(src).slice();
+}
+
+interface EncodedSoundtrack {
+  codec: 'aac' | 'opus';
+  chunks: EncodedAudioChunk[];
+  /** AAC: AudioSpecificConfig, Opus: OpusHead (when the encoder provides one) */
+  description: Uint8Array | null;
+}
+
+/** Encodes the mixed soundtrack with the first codec in `codecs` this browser supports. */
+async function encodeSoundtrack(mix: AudioBuffer, codecs: ('aac' | 'opus')[]): Promise<EncodedSoundtrack | null> {
+  if (typeof AudioEncoder === 'undefined' || typeof AudioData === 'undefined') return null;
+  for (const codec of codecs) {
+    const config: AudioEncoderConfig = {
+      codec: codec === 'aac' ? 'mp4a.40.2' : 'opus',
+      sampleRate: EXPORT_SAMPLE_RATE,
+      numberOfChannels: 2,
+      bitrate: 192_000,
+    };
+    const support = await AudioEncoder.isConfigSupported(config).catch(() => null);
+    if (!support?.supported) continue;
+
+    const chunks: EncodedAudioChunk[] = [];
+    let description: Uint8Array | null = null;
+    let failed: unknown = null;
+    const encoder = new AudioEncoder({
+      output: (chunk, meta) => {
+        chunks.push(chunk);
+        const desc = meta?.decoderConfig?.description;
+        if (desc && !description) description = toBytes(desc);
+      },
+      error: (e) => {
+        failed = e;
+      },
+    });
+    encoder.configure(config);
+    const left = mix.getChannelData(0);
+    const right = mix.numberOfChannels > 1 ? mix.getChannelData(1) : left;
+    const block = EXPORT_SAMPLE_RATE; // one second per AudioData
+    for (let s = 0; s < mix.length; s += block) {
+      const n = Math.min(block, mix.length - s);
+      const planar = new Float32Array(n * 2);
+      planar.set(left.subarray(s, s + n), 0);
+      planar.set(right.subarray(s, s + n), n);
+      const data = new AudioData({
+        format: 'f32-planar',
+        sampleRate: EXPORT_SAMPLE_RATE,
+        numberOfFrames: n,
+        numberOfChannels: 2,
+        timestamp: Math.round((s / EXPORT_SAMPLE_RATE) * 1e6),
+        data: planar,
+      });
+      encoder.encode(data);
+      data.close();
+    }
+    try {
+      await encoder.flush();
+    } catch (err) {
+      failed = failed ?? err;
+    }
+    if (encoder.state !== 'closed') encoder.close();
+    if (failed) {
+      console.warn(`Export: ${codec} audio encoding failed`, failed);
+      continue;
+    }
+    return { codec, chunks, description };
+  }
+  return null;
 }
