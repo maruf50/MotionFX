@@ -1,104 +1,119 @@
 # MotionFX Studio 🎬✨
 
-A modern, browser-based mini motion graphics creator web application built with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, and the **HTML5 Canvas 2D API**.
+A browser-based motion graphics editor for product videos, logo reveals and UI animations. **Describe a scene in plain words and AI builds it for you**, or animate it by hand on a full keyframe timeline. Then export an MP4 with sound. Nothing to install.
 
-Create custom geometric shapes with rounded and dotted borders, kinetic typography, PNG sticker animations, keyframe sequences, and export everything directly to video.
+**[▶ Open the live app](https://maruf50.github.io/MotionFX/)** · **[📖 Documentation](DOCUMENTATION.md)**
+
+Built with **Next.js**, **TypeScript**, **Tailwind CSS**, the **Canvas 2D API** and the **Web Audio API**.
 
 ---
 
 ## 🚀 Features
 
-- **Geometric Shapes**: Rectangles, Circles, Stars (custom points), Polygons (3–12 sides), and Pills.
-- **Round & Dotted Borders**: Interactive border radius with vertex smoothing, solid, dashed, and dotted styles with animated marching ants flow.
-- **Transform & Keyframing**: Keyframe position (X/Y), scale (X/Y), rotation, and opacity with 6 easing curves (Ease Out, Ease In/Out, Back Out, Elastic, Bounce, Linear).
-- **Trendy Templates**:
-  - *Bento Grid Pop*: Bouncy staggered cards with dotted and dashed borders.
-  - *Kinetic Typography*: Morphing headline with orbiting dotted rings and sine wave subtitles.
-  - *Logo Reveal Badge*: Rotating dashed hexagon with a gleaming gold star emblem.
-  - *Dynamic Island Toast*: Modern iOS/macOS styled slide-in card with icon and badge.
-- **Kinetic Text Effects**: Typewriter with blinking cursor, Cyber Morph/Glitch Scramble, Sine Wave Dance, Letter Pop Cascade, and Glowing Neon Pulsar.
-- **PNG & Sticker Support**: Upload custom PNG/SVG/JPEG/WebP images with auto-aspect ratio and rounded borders, plus 6 built-in vector stickers.
-- **Interactive Timeline Sequencer**: Scrubber playhead, time ruler, timecode readout, and draggable keyframe diamonds on layer tracks.
-- **Video Export**: High-framerate 60 FPS HTML5 Canvas stream capture with `MediaRecorder` encoding and automatic download.
+### ✨ AI scene generation
+- Describe the animation you want and MotionFX builds it from the editor's own elements, presets, effects and sounds.
+- **Bring your own model**: Claude, ChatGPT, Gemini or DeepSeek. Your API key stays in your browser and is sent only to the provider you choose.
+- **Reliable output**: every scene is validated, and invalid scenes go back to the model for one automatic repair round. If a model fails, the next one takes over.
+- **Live progress** (thinking → writing → checking → building), cancel at any time, and your recent prompts are kept.
+- The result opens as a new composition of normal layers and keyframes you can edit.
+
+### 🎞️ Animation
+- **Keyframe timeline**: position, scale, rotation, opacity and every element's own progress. Each keyframe can have its own easing (13 curves, from Expo and Elastic to Anticipate and Stepped).
+- **Quick Animate**: 28 one-click In / Emphasis / Out presets that write editable keyframes, with stagger across multiple layers.
+- **Transitions**: fade, scale and slide in / out on top of keyframes.
+- **Loop behaviours**: pulse, heartbeat, float, bounce, swing, spin, orbit, shake, jelly and more, with keyframable speed and strength.
+- **Wiggle** and **motion trails**.
+- **Groups and parenting**: animate a whole scene or UI block as one unit.
+
+### 🧩 Elements
+- **Shapes**: rect, circle, star, polygon, pill, line and a pen tool for custom vector paths.
+- **Text**: Google Fonts, multi-line layout, letter-spacing and shadows, plus 10 effects including typewriter, fade up, tracking, flicker and a number counter.
+- **Cards**: 18 card motions, including focus-driven horizontal / vertical scroll and Coverflow. Cards can show any layer or group from the scene inside them.
+- **Motion elements**: progress bars, branches, path followers, arrays, path drawing, buttons, cursors, graphs, particles (confetti, fireworks, snow, warp…) and a countdown / stopwatch **Timer** with flip, card and ring styles.
+- **Media**: images, stickers and **video clips** with trim, speed, loop, fit and volume.
+
+### 🎨 Effects & sound
+- **Filter stack**: blur, glow, drop shadow, shine, colour adjust, B&W, hue cycle, wave, wobble, shatter, pixelate, RGB split, glitch, noise, long shadow, outline and more, with a keyframable master mix.
+- **Blend modes** on every layer.
+- **Synthesized sound design**: whoosh, click, pop, chime, impact, riser, typing, shimmer and an ambient music bed. You can also upload your own audio.
+
+### 📦 Templates & export
+- **7 templates**: AI Product Film, Glassmorphic SaaS, SaaS Product Launch, Logo Reveal, UI Micro-Interactions, Data Story & KPIs and Kinetic Brand Promo. Each one is built from groups you can take apart and reuse.
+- **Export MP4** (H.264 + AAC) or **WebM** (VP9 + Opus) at 30 / 60 / 120 FPS. Rendering is **frame-exact** in browsers with WebCodecs (Chrome, Edge), with the soundtrack rendered alongside.
+- **Projects**: multiple compositions, any resolution (16:9, 9:16, 1:1, 4K…), autosave in the browser, and `.motionfx.json` project files that embed their videos.
+
+### ⚡ Editor
+- Pixel-accurate selection: click through transparent areas, and click again to select the layer underneath.
+- 50-step undo / redo, copy / paste, nudge and a full set of keyboard shortcuts (press `?` in the app).
+- Built-in **Docs** reader (next to Undo / Redo).
+- Fast on big scenes: playback updates only the canvas and playhead, not the whole interface.
 
 ---
 
-## 🛠️ Tech Stack
+## 🚦 Getting started
 
-- **Framework**: [Next.js](https://nextjs.org/) (App Router, Turbopack)
-- **Language**: [TypeScript](https://www.typescriptlang.org/)
-- **Styling**: [Tailwind CSS](https://tailwindcss.com/)
-- **Icons**: [Lucide React](https://lucide.dev/)
-- **Canvas Effects**: [Canvas Confetti](https://www.npmjs.com/package/canvas-confetti)
-- **Export Engine**: HTML5 Canvas `captureStream` + `MediaRecorder`
+Requirements: **Node.js 20.9+**.
+
+```bash
+git clone https://github.com/maruf50/MotionFX.git
+cd MotionFX
+npm install
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000).
+
+| Script | What it does |
+| --- | --- |
+| `npm run dev` | Start the dev server |
+| `npm run build` | Static production build (output in `out/`) |
+| `npm run build:docs` | Build and copy the output to `docs/` |
+| `npm run lint` | Run ESLint |
+
+To use **AI generation**, open the **AI** tab in the left rail, pick a provider and paste your own API key.
 
 ---
 
-## 📁 Modular Project Structure
+## 🌐 Deployment
+
+The app is a fully static Next.js export (`output: 'export'`), so it needs no server. Pushing to `main` runs the GitHub Actions workflow in `.github/workflows`, which builds the app and publishes it to GitHub Pages under `/MotionFX`. AI requests go straight from the browser to the provider you pick.
+
+---
+
+## 📁 Project structure
 
 ```
 src/
-├── types/
-│   └── motion.ts                 # Central data models and TypeScript contracts
-├── modules/
-│   ├── easing/
-│   │   └── easings.ts            # Mathematical interpolation curves
-│   ├── keyframes/
-│   │   └── evaluator.ts          # Keyframe evaluation, interpolation & mutations
-│   ├── renderers/
-│   │   ├── shapes.ts             # Shape drawing routines (rect, circle, star, poly, pill)
-│   │   ├── text.ts               # Kinetic text effect plugins
-│   │   ├── media.ts              # Image and PNG loader, cache & clipping
-│   │   └── engine.ts             # Canvas composition, guides & selection gizmos
-│   ├── assets/
-│   │   └── stickers.ts           # Sticker presets registry
-│   ├── templates/
-│   │   └── index.ts              # Template registry
-│   └── export/
-│       └── videoExporter.ts      # Canvas captureStream & MediaRecorder export engine
+├── app/                    # Next.js app: page, layout, global styles, /builder (vector shape builder)
 ├── context/
-│   └── MotionContext.tsx         # Unified state store and action dispatchers (useMotion hook)
+│   └── MotionContext.tsx   # Central store: layers, compositions, playback, undo / redo, actions
 ├── components/
-│   ├── Header.tsx                # Studio header & global actions
-│   ├── LeftSidebar/              # Elements palette & scene layer manager
-│   ├── CanvasStage/              # Interactive canvas stage & drag-to-position
-│   ├── RightInspector/           # Property panels (Transform, Shape, Text)
-│   ├── Timeline/                 # Transport controls, ruler, lanes & keyframe editor
-│   └── ExportModal.tsx           # Export progress dialog
-└── app/
-    ├── layout.tsx                # HTML shell & font definitions
-    ├── globals.css               # Studio dark theme & custom styling
-    └── page.tsx                  # Root Next.js page assembly
+│   ├── Header.tsx          # Top bar: file, compositions, templates, undo / redo, docs, export
+│   ├── LeftSidebar/        # Create, Layers, Library and AI panels
+│   ├── CanvasStage/        # Interactive canvas, selection, transform gizmo
+│   ├── RightInspector/     # Design / Motion / Effects property panels
+│   ├── Timeline/           # Transport, ruler, tracks and keyframe editing
+│   ├── DocsModal.tsx       # In-app documentation reader
+│   └── …                   # Export, resolution, shortcuts and shape-builder modals
+├── modules/
+│   ├── ai/                 # Providers, prompt, element catalog, validation, scene builder
+│   ├── renderers/          # Canvas renderers for every element, filters, engine
+│   ├── keyframes/          # Interpolation, transitions, loops and wiggle
+│   ├── presets/            # Quick Animate motion presets
+│   ├── export/             # WebCodecs + MediaRecorder export, MP4 / WebM muxers, offline audio
+│   ├── audio/              # Web Audio sound synthesis
+│   ├── templates/          # Template library
+│   ├── docs/               # Documentation content (source of DOCUMENTATION.md)
+│   └── …                   # assets, fonts, easing, layers, storage
+└── types/
+    └── motion.ts           # Data model for layers, keyframes, compositions
 ```
-
----
-
-## 🚦 Getting Started
-
-1. **Clone the repository**:
-   ```bash
-   git clone https://github.com/maruf50/MotionFX.git
-   cd MotionFX
-   ```
-
-2. **Install dependencies**:
-   ```bash
-   npm install
-   ```
-
-3. **Start development server**:
-   ```bash
-   npm run dev
-   ```
-
-4. **Open in browser**:
-   Navigate to [http://localhost:3000](http://localhost:3000).
 
 ---
 
 ## 📜 Changelog
 
-See [CHANGELOG.md](CHANGELOG.md) for detailed release notes and feature lists for v1.0.0.
+See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ---
 
